@@ -163,13 +163,23 @@ DisplayWidget::DisplayWidget(QWidget *const parent)
         }
     });
 
-    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-        bool atBottom = (value == verticalScrollBar()->maximum());
-        getOutput().showPreview(!atBottom);
-    });
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this]() { updatePreview(); });
+    connect(verticalScrollBar(), &QScrollBar::sliderReleased, this, [this]() { updatePreview(); });
 }
 
 DisplayWidget::~DisplayWidget() = default;
+
+void DisplayWidget::updatePreview()
+{
+    const QScrollBar &scrollbar = deref(verticalScrollBar());
+    const bool atBottom = scrollbar.sliderPosition() == scrollbar.maximum();
+    // Showing the preview shrinks this widget and its scrollbar under the dragging mouse, which
+    // can land it at the bottom and hide the preview again; only hide once the drag ends.
+    if (atBottom && scrollbar.isSliderDown()) {
+        return;
+    }
+    getOutput().showPreview(!atBottom);
+}
 
 QSize DisplayWidget::sizeHint() const
 {
@@ -282,9 +292,7 @@ void DisplayWidget::resizeEvent(QResizeEvent *const event)
     }
 
     QTextEdit::resizeEvent(event);
-
-    bool atBottom = (verticalScrollBar()->sliderPosition() == verticalScrollBar()->maximum());
-    getOutput().showPreview(!atBottom);
+    updatePreview();
 }
 
 void DisplayWidget::keyPressEvent(QKeyEvent *event)

@@ -134,6 +134,7 @@ private:
     {
         return m_ansiTextHelper.defaults.serverOutputFont;
     }
+    void updatePreview();
 
 public:
     NODISCARD bool canCopy() const { return m_canCopy; }
