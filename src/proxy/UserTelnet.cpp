@@ -21,7 +21,8 @@
 static void normalizeForUser(std::ostream &os, const bool goAhead, const std::string_view sv)
 {
     // REVISIT: perform ANSI normalization in this function, too?
-    foreachLine(sv, [&os, goAhead](std::string_view line) {
+    const char *const start = sv.data();
+    foreachLine(sv, [&os, goAhead, start](std::string_view line) {
         if (line.empty()) {
             return;
         }
@@ -32,10 +33,12 @@ static void normalizeForUser(std::ostream &os, const bool goAhead, const std::st
 
         if (!line.empty()) {
             using char_consts::C_CARRIAGE_RETURN;
-            foreachCharMulti2(line, C_CARRIAGE_RETURN, [&os, goAhead](std::string_view txt) {
+            foreachCharMulti2(line, C_CARRIAGE_RETURN, [&os, goAhead, start](std::string_view txt) {
                 // so it's only allowed to contain carriage returns if goAhead is true?
                 // why not just remove all of the extra carriage returns?
-                if (!txt.empty() && (txt.front() != C_CARRIAGE_RETURN || goAhead)) {
+                // A leading one is kept: it overwrites the prompt before it.
+                if (!txt.empty()
+                    && (txt.front() != C_CARRIAGE_RETURN || goAhead || txt.data() == start)) {
                     os << txt;
                 }
             });

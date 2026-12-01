@@ -642,11 +642,30 @@ void Proxy::allocParser()
                 return !sv.empty() && sv.front() == char_consts::C_NEWLINE;
             };
 
+            // A prompt that starts with CR or BS overwrites the previous one, and one that ends
+            // with CR or BS is overwritten by the next prompt; after a CR, by any text, as in a
+            // terminal. Telnet sends a bare CR as CR NUL.
+            auto isOverwrite = [](const QChar c) {
+                return c == char_consts::C_CARRIAGE_RETURN || c == char_consts::C_BACKSPACE;
+            };
+            auto withoutTrailingNul = [](QStringView sv) {
+                while (!sv.empty() && sv.back() == char_consts::C_NUL) {
+                    sv.chop(1);
+                }
+                return sv;
+            };
+            const QStringView lastPromptEnd = withoutTrailingNul(m_lastPrompt);
+            const bool overwritesPrompt
+                = m_wasPrompt
+                  && ((!s.isEmpty() && isOverwrite(s.front()) && !startsWithNewline(s))
+                      || (!lastPromptEnd.empty()
+                          && (lastPromptEnd.back() == char_consts::C_CARRIAGE_RETURN
+                              || (isPrompt && isOverwrite(lastPromptEnd.back())))));
+
             // The logic for isMissingNewline may be incomplete; expect more bugs here.
-            const bool isMissingNewline = m_wasPrompt ? (!isTwiddler && !startsWithNewline(s))
-                                                      : (isPrompt
-                                                         && (m_wasCompact ? m_newlines == 0
-                                                                          : m_newlines < 2));
+            const bool isMissingNewline
+                = m_wasPrompt ? (!isTwiddler && !overwritesPrompt && !startsWithNewline(s))
+                              : (isPrompt && (m_wasCompact ? m_newlines == 0 : m_newlines < 2));
             if (isMissingNewline) {
                 // add the missing newline.
                 getUserTelnet().onSendToUser(string_consts::S_NEWLINE, false);
