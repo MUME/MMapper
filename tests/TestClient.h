@@ -39,4 +39,5 @@ private Q_SLOTS:
     void mumeEditOptionsAllowedRangesValidation();
     void parseMumeEditOptionsFromGmcp();
     void decodeUtf8OrLatin1Test();
+    void linkifiedUrlKeepsSurroundingFont();
 };

@@ -254,7 +254,7 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
         add_raw(mmqt::QS_BACKSPACE, {});
     };
 
-    auto add_formatted = [this, &add_raw, &try_remove_backspace](const QStringView text) {
+    auto add_formatted = [this, &add_raw](const QStringView text) {
         if (!linkify) {
             add_raw(text, format);
             return;
@@ -263,17 +263,16 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
         mmqt::foreach_regex(
             url_regex,
             text,
-            [this, &try_remove_backspace](const QStringView url) {
-                const auto s = url.toString();
-                // TODO: override the document's CSS for URLs
-                const auto link
-                    = QString(
-                          R"(<a href="%1" style="color: cyan; background-color: #003333; font-weight: normal;" target="_blank">%2</a>)")
-                          .arg(QString::fromUtf8(QUrl::fromUserInput(s).toEncoded()),
-                               s.toHtmlEscaped());
-
-                try_remove_backspace();
-                cursor.insertHtml(link);
+            [this, &add_raw](const QStringView url) {
+                // Keep the surrounding format (font, size, ANSI attributes), so links stay aligned.
+                QTextCharFormat linkFormat = format;
+                linkFormat.setAnchor(true);
+                linkFormat.setAnchorHref(
+                    QString::fromUtf8(QUrl::fromUserInput(url.toString()).toEncoded()));
+                linkFormat.setForeground(QColor(Qt::cyan));
+                linkFormat.setBackground(QColor(0x00, 0x33, 0x33));
+                linkFormat.setFontUnderline(true);
+                add_raw(url, linkFormat);
             },
             [this, &add_raw](const QStringView non_url) { add_raw(non_url, format); });
     };

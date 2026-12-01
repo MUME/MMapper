@@ -5,11 +5,15 @@
 
 #include "../src/client/InputHistory.h"
 #include "../src/configuration/configuration.h"
+#include "../src/global/AnsiHtml.h"
 #include "../src/mpi/MumeEditOptions.h"
 #include "../src/mpi/MumeEditOptionsJson.h"
 #include "../src/mpi/RemoteEditDocumentOps.h"
 #include "../src/proxy/GmcpMessage.h"
 
+#include <optional>
+
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QtTest/QtTest>
@@ -516,6 +520,41 @@ void TestClient::mumeEditOptionsAllowedRangesValidation()
     limit.maxSize = 3;
     QVERIFY(limit.exceedsMaxSize(QString::fromUtf8("\xF0\x9F\x8C\xA9")));
     QVERIFY(!MumeEditOptions{}.exceedsMaxSize(QString(100000, QChar(u'x'))));
+}
+
+void TestClient::linkifiedUrlKeepsSurroundingFont()
+{
+    QTextDocument doc;
+    mmqt::AnsiTextToDocument conv{doc, mmqt::AnsiHtmlDefaults{}};
+    conv.init();
+    QFont font{"Menlo"};
+    font.setPointSize(14);
+    conv.format.setFont(font);
+    conv.cursor.setCharFormat(conv.format);
+
+    const QString url = "https://mume.org/about/history";
+    conv.displayText(QString("see %1 now").arg(url));
+
+    std::optional<QTextCharFormat> linkFormat;
+    std::optional<QTextCharFormat> afterFormat;
+    for (auto it = doc.begin().begin(); !it.atEnd(); ++it) {
+        const QTextFragment frag = it.fragment();
+        if (frag.text() == url) {
+            linkFormat = frag.charFormat();
+        } else if (linkFormat && !afterFormat) {
+            afterFormat = frag.charFormat();
+        }
+    }
+
+    QVERIFY(linkFormat.has_value());
+    QVERIFY(linkFormat->isAnchor());
+    QCOMPARE(linkFormat->anchorHref(), url);
+    QCOMPARE(linkFormat->font().family(), font.family());
+    QCOMPARE(linkFormat->font().pointSize(), font.pointSize());
+
+    QVERIFY(afterFormat.has_value());
+    QVERIFY(!afterFormat->isAnchor());
+    QCOMPARE(afterFormat->font().family(), font.family());
 }
 
 QTEST_MAIN(TestClient)
