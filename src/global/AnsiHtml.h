@@ -45,6 +45,8 @@ struct NODISCARD AnsiTextToDocument final
     AnsiHtmlDefaults defaults;
     RawAnsi currentAnsi;
     bool linkify = true;
+    // Target of the open OSC 8 hyperlink, if it is a valid http, https or mailto URL.
+    std::optional<QString> oscLinkHref;
 
     explicit AnsiTextToDocument(QTextDocument &document,
                                 AnsiHtmlDefaults def,

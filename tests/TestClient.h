@@ -40,4 +40,5 @@ private Q_SLOTS:
     void parseMumeEditOptionsFromGmcp();
     void decodeUtf8OrLatin1Test();
     void linkifiedUrlKeepsSurroundingFont();
+    void osc8Hyperlinks();
 };

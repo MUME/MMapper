@@ -58,6 +58,28 @@ void foreach_char(const QChar qchar,
     }
 }
 
+// BEL can also terminate an OSC sequence (e.g. an OSC 8 hyperlink); replace those with ST
+// (ESC \) so they neither ring the bell nor split the sequence.
+NODISCARD QString replaceOscBelWithSt(const QStringView text)
+{
+    QString result = text.toString();
+    for (qsizetype pos = result.indexOf(u"\x1B]"); pos >= 0; pos = result.indexOf(u"\x1B]", pos)) {
+        qsizetype end = pos + 2;
+        while (end < result.size() && result[end] != mmqt::QC_ALERT
+               && result[end] != char_consts::C_ESC) {
+            ++end;
+        }
+        if (end >= result.size()) {
+            break;
+        }
+        if (result[end] == mmqt::QC_ALERT) {
+            result.replace(end, 1, QStringLiteral("\x1B\\"));
+        }
+        pos = end + 1;
+    }
+    return result;
+}
+
 } // namespace
 
 qreal getLaidOutLineHeight(const QFont &font)
@@ -362,7 +384,8 @@ void DisplayWidget::slot_displayText(const QStringView str)
         }
     };
 
-    foreach_char(mmqt::QC_ALERT, str, on_bell, [this](const QStringView nonBellText) {
+    const QString text = replaceOscBelWithSt(str);
+    foreach_char(mmqt::QC_ALERT, text, on_bell, [this](const QStringView nonBellText) {
         m_ansiTextHelper.displayText(nonBellText);
     });
 

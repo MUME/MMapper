@@ -12,6 +12,8 @@
 #include "../src/proxy/GmcpMessage.h"
 
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <QTextBlock>
 #include <QTextCursor>
@@ -549,12 +551,60 @@ void TestClient::linkifiedUrlKeepsSurroundingFont()
     QVERIFY(linkFormat.has_value());
     QVERIFY(linkFormat->isAnchor());
     QCOMPARE(linkFormat->anchorHref(), url);
+    QCOMPARE(linkFormat->toolTip(), url);
     QCOMPARE(linkFormat->font().family(), font.family());
     QCOMPARE(linkFormat->font().pointSize(), font.pointSize());
 
     QVERIFY(afterFormat.has_value());
     QVERIFY(!afterFormat->isAnchor());
     QCOMPARE(afterFormat->font().family(), font.family());
+}
+
+void TestClient::osc8Hyperlinks()
+{
+    // Renders the input and returns each fragment's text with its link target ("" if none).
+    const auto render = [](const QString &input) {
+        QTextDocument doc;
+        mmqt::AnsiTextToDocument conv{doc, mmqt::AnsiHtmlDefaults{}};
+        conv.init();
+        conv.displayText(input);
+        std::vector<std::pair<QString, QString>> result;
+        for (auto it = doc.begin().begin(); !it.atEnd(); ++it) {
+            const QTextFragment frag = it.fragment();
+            const QTextCharFormat fmt = frag.charFormat();
+            result.emplace_back(frag.text(), fmt.isAnchor() ? fmt.anchorHref() : QString{});
+        }
+        return result;
+    };
+    using Fragments = std::vector<std::pair<QString, QString>>;
+
+    // ST-terminated https link, followed by plain text
+    QCOMPARE(render("a \x1B]8;;https://mume.org/\x1B\\MUME\x1B]8;;\x1B\\ b"),
+             (Fragments{{"a ", ""}, {"MUME", "https://mume.org/"}, {" b", ""}}));
+
+    // BEL-terminated mailto link, with an id parameter
+    QCOMPARE(render("\x1B]8;id=1;mailto:admin@mume.org\aMail\x1B]8;;\a"),
+             (Fragments{{"Mail", "mailto:admin@mume.org"}}));
+
+    // disallowed scheme: shown as plain text
+    QCOMPARE(render("\x1B]8;;javascript:alert(1)\x1B\\click\x1B]8;;\x1B\\"),
+             (Fragments{{"click", ""}}));
+
+    // non-ASCII URL (here: a C1 control): shown as plain text
+    QCOMPARE(render(QString::fromUtf16(u"\x1B]8;;https://mume.org/a\u009Bb\x1B\\x\x1B]8;;\x1B\\")),
+             (Fragments{{"x", ""}}));
+
+    // other OSC sequences (here: window title) are dropped
+    QCOMPARE(render("x\x1B]0;title\ay"), (Fragments{{"xy", ""}}));
+
+    // the link opens the encoded URL, but its tooltip shows the readable form
+    QTextDocument doc;
+    mmqt::AnsiTextToDocument conv{doc, mmqt::AnsiHtmlDefaults{}};
+    conv.init();
+    conv.displayText(u"\x1B]8;;https://mume.org/caf%C3%A9\x1B\\cafe\x1B]8;;\x1B\\");
+    const QTextCharFormat fmt = doc.begin().begin().fragment().charFormat();
+    QCOMPARE(fmt.anchorHref(), QString("https://mume.org/caf%C3%A9"));
+    QCOMPARE(fmt.toolTip(), QString::fromUtf8("https://mume.org/café"));
 }
 
 QTEST_MAIN(TestClient)

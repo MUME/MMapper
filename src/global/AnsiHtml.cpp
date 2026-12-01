@@ -8,6 +8,7 @@
 #include "TextUtils.h"
 #include "utils.h"
 
+#include <algorithm>
 #include <cassert>
 #include <functional>
 
@@ -44,6 +45,50 @@ void foreach_backspace(const QStringView text,
                        const std::function<void(const QStringView nonBackspace)> &callback_between)
 {
     foreach_char(char_consts::C_BACKSPACE, text, callback_backspace, callback_between);
+}
+
+// OSC 8 hyperlink: ESC ] 8 ; params ; URI ST, where ST is ESC \ or BEL. Returns the URI, which
+// is empty for the sequence that closes the link, or nullopt if this isn't a valid OSC 8.
+NODISCARD std::optional<QStringView> parseOsc8Uri(QStringView seq)
+{
+    if (!seq.startsWith(u"\x1B]8;")) {
+        return std::nullopt;
+    }
+    seq = seq.mid(4);
+    if (seq.endsWith(u'\a')) {
+        seq.chop(1);
+    } else if (seq.endsWith(u"\x1B\\")) {
+        seq.chop(2);
+    } else {
+        return std::nullopt;
+    }
+    const auto semicolon = seq.indexOf(u';');
+    if (semicolon < 0) {
+        return std::nullopt;
+    }
+    return seq.mid(semicolon + 1);
+}
+
+// Only well-formed http, https and mailto URLs become clickable.
+NODISCARD std::optional<QString> toLinkHref(const QStringView uri)
+{
+    // URLs are printable ASCII (RFC 3986); anything else is shown as plain text.
+    if (!std::all_of(uri.begin(), uri.end(), [](const QChar qc) {
+            return qc.unicode() > 0x20 && qc.unicode() < 0x7F;
+        })) {
+        return std::nullopt;
+    }
+    const QUrl url{uri.toString(), QUrl::StrictMode};
+    if (!url.isValid()) {
+        return std::nullopt;
+    }
+    const QString scheme = url.scheme().toLower();
+    const bool isWeb = (scheme == "http" || scheme == "https") && !url.host().isEmpty();
+    const bool isMail = scheme == "mailto" && !url.path().isEmpty();
+    if (!isWeb && !isMail) {
+        return std::nullopt;
+    }
+    return QString::fromUtf8(url.toEncoded());
 }
 
 } // namespace
@@ -176,7 +221,9 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
 {
     // ANSI codes are formatted as the following:
     // escape + [ + n1 (+ n2) + m
-    static const QRegularExpression ansi_regex{R"regex(\x1B[^A-Za-z\x1B]*[A-Za-z]?)regex"};
+    // OSC sequences (ESC ] ... terminated by BEL or ESC \) are matched first.
+    static const QRegularExpression ansi_regex{
+        R"regex(\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[^A-Za-z\x1B]*[A-Za-z]?)regex"};
     static const QRegularExpression url_regex{
         R"regex(https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*))regex"};
 
@@ -254,7 +301,24 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
         add_raw(mmqt::QS_BACKSPACE, {});
     };
 
-    auto add_formatted = [this, &add_raw](const QStringView text) {
+    // Keep the surrounding format (font, size, ANSI attributes), so links stay aligned.
+    auto linkFormatFor = [this](const QString &href) {
+        QTextCharFormat linkFormat = format;
+        linkFormat.setAnchor(true);
+        linkFormat.setAnchorHref(href);
+        // Readable form, as browsers show it: decoded %XX, suspicious hostnames as punycode.
+        linkFormat.setToolTip(QUrl{href}.toDisplayString());
+        linkFormat.setForeground(QColor(Qt::cyan));
+        linkFormat.setBackground(QColor(0x00, 0x33, 0x33));
+        linkFormat.setFontUnderline(true);
+        return linkFormat;
+    };
+
+    auto add_formatted = [this, &add_raw, &linkFormatFor](const QStringView text) {
+        if (oscLinkHref) {
+            add_raw(text, linkFormatFor(*oscLinkHref));
+            return;
+        }
         if (!linkify) {
             add_raw(text, format);
             return;
@@ -263,16 +327,9 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
         mmqt::foreach_regex(
             url_regex,
             text,
-            [this, &add_raw](const QStringView url) {
-                // Keep the surrounding format (font, size, ANSI attributes), so links stay aligned.
-                QTextCharFormat linkFormat = format;
-                linkFormat.setAnchor(true);
-                linkFormat.setAnchorHref(
-                    QString::fromUtf8(QUrl::fromUserInput(url.toString()).toEncoded()));
-                linkFormat.setForeground(QColor(Qt::cyan));
-                linkFormat.setBackground(QColor(0x00, 0x33, 0x33));
-                linkFormat.setFontUnderline(true);
-                add_raw(url, linkFormat);
+            [&add_raw, &linkFormatFor](const QStringView url) {
+                const auto href = QString::fromUtf8(QUrl::fromUserInput(url.toString()).toEncoded());
+                add_raw(url, linkFormatFor(href));
             },
             [this, &add_raw](const QStringView non_url) { add_raw(non_url, format); });
     };
@@ -283,6 +340,13 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
         input_str,
         [this, &add_raw](const QStringView ansiStr) {
             assert(!ansiStr.isEmpty() && ansiStr.front() == char_consts::C_ESC);
+            if (ansiStr.startsWith(u"\x1B]")) {
+                // OSC: only OSC 8 hyperlinks are supported; other OSC sequences are dropped.
+                if (const auto uri = parseOsc8Uri(ansiStr)) {
+                    oscLinkHref = uri->isEmpty() ? std::nullopt : toLinkHref(*uri);
+                }
+                return;
+            }
             if (mmqt::isAnsiColor(ansiStr)) {
                 if (auto optNewColor = mmqt::parseAnsiColor(currentAnsi, ansiStr)) {
                     currentAnsi = updateAnsiFormat(format, defaults, currentAnsi, *optNewColor);
