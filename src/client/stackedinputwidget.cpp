@@ -4,6 +4,7 @@
 
 #include "stackedinputwidget.h"
 
+#include "../configuration/configuration.h"
 #include "../global/Color.h"
 #include "../global/utils.h"
 #include "PasswordDialog.h"
@@ -154,7 +155,11 @@ void StackedInputWidget::gotPasswordInput(const QString &input)
 
 void StackedInputWidget::displayInputMessage(const QString &input)
 {
-    QString displayStr = QString("\033[0;33m").append(input).append("\033[0m\n");
+    // Reset first so attributes left over from the MUD's output don't leak into the echo.
+    QString displayStr = QString("\033[0m\033")
+                             .append(getConfig().integratedClient.commandEchoColor)
+                             .append(input)
+                             .append("\033[0m\n");
     getOutput().displayMessage(displayStr);
 }
 

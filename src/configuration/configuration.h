@@ -425,6 +425,7 @@ public:
         QString font;
         QColor foregroundColor;
         QColor backgroundColor;
+        QString commandEchoColor;
         QString commandSeparator;
         int columns = 0;
         int rows = 0;

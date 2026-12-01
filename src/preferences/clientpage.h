@@ -33,6 +33,7 @@ public slots:
     void slot_onChangeFont();
     void slot_onChangeBackgroundColor();
     void slot_onChangeForegroundColor();
+    void slot_onChangeCommandEchoColor();
     void slot_onChangeColumns(int);
     void slot_onChangeRows(int);
     void slot_onChangeLinesOfScrollback(int);

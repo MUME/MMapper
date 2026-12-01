@@ -227,6 +227,7 @@ ConstString KEY_CHECK_FOR_UPDATE = "Check for update";
 ConstString KEY_UI_FONT_SCALE = "UI Font Scale";
 ConstString KEY_CLEAR_INPUT_ON_ENTER = "Clear input on enter";
 ConstString KEY_COLUMNS = "Columns";
+ConstString KEY_COMMAND_ECHO_ANSI_COLOR = "Command echo ANSI color";
 ConstString KEY_COMMAND_PREFIX_CHAR = "Command prefix character";
 ConstString KEY_CONNECTION_NORMAL_COLOR = "Connection normal color";
 ConstString KEY_CORRECT_POSITION_BONUS = "correct position bonus";
@@ -831,6 +832,9 @@ void Configuration::IntegratedMudClientSettings::read(const QSettings &conf)
     font = conf.value(KEY_FONT, "").toString();
     backgroundColor = conf.value(KEY_BACKGROUND_COLOR, QColor(Qt::black).name()).toString();
     foregroundColor = conf.value(KEY_FOREGROUND_COLOR, QColor(Qt::lightGray).name()).toString();
+    static constexpr const char *const ANSI_YELLOW = "[33m";
+    commandEchoColor = sanitizeAnsi(conf.value(KEY_COMMAND_ECHO_ANSI_COLOR, ANSI_YELLOW).toString(),
+                                    QString(ANSI_YELLOW));
     columns = conf.value(KEY_COLUMNS, 80).toInt();
     rows = conf.value(KEY_ROWS, 24).toInt();
     linesOfScrollback = conf.value(KEY_LINES_OF_SCROLLBACK, 10000).toInt();
@@ -1024,6 +1028,7 @@ void Configuration::IntegratedMudClientSettings::write(QSettings &conf) const
     conf.setValue(KEY_FONT, font);
     conf.setValue(KEY_BACKGROUND_COLOR, backgroundColor.name());
     conf.setValue(KEY_FOREGROUND_COLOR, foregroundColor.name());
+    conf.setValue(KEY_COMMAND_ECHO_ANSI_COLOR, commandEchoColor);
     conf.setValue(KEY_COLUMNS, columns);
     conf.setValue(KEY_ROWS, rows);
     conf.setValue(KEY_LINES_OF_SCROLLBACK, linesOfScrollback);

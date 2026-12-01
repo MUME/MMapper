@@ -96,6 +96,26 @@
         </property>
        </widget>
       </item>
+      <item row="4" column="1" colspan="2">
+       <widget class="QPushButton" name="commandEchoColorPushButton">
+        <property name="text">
+         <string>Select</string>
+        </property>
+       </widget>
+      </item>
+      <item row="4" column="0">
+       <widget class="QLabel" name="commandEchoColorLabel">
+        <property name="text">
+         <string>Command echo color:</string>
+        </property>
+        <property name="wordWrap">
+         <bool>true</bool>
+        </property>
+        <property name="buddy">
+         <cstring>commandEchoColorPushButton</cstring>
+        </property>
+       </widget>
+      </item>
       <item row="2" column="3">
        <spacer name="horizontalSpacer">
         <property name="orientation">
@@ -401,6 +421,7 @@
   <tabstop>fontPushButton</tabstop>
   <tabstop>fgColorPushButton</tabstop>
   <tabstop>bgColorPushButton</tabstop>
+  <tabstop>commandEchoColorPushButton</tabstop>
   <tabstop>rowsSpinBox</tabstop>
   <tabstop>columnsSpinBox</tabstop>
   <tabstop>scrollbackSpinBox</tabstop>

@@ -8,6 +8,8 @@
 #include "../global/ConfigConsts-Computed.h"
 #include "../global/macros.h"
 #include "../global/window_utils.h"
+#include "AnsiColorDialog.h"
+#include "ansicombo.h"
 #include "ui_clientpage.h"
 
 #include <QFont>
@@ -84,6 +86,10 @@ ClientPage::ClientPage(QWidget *parent)
             &QAbstractButton::pressed,
             this,
             &ClientPage::slot_onChangeForegroundColor);
+    connect(ui->commandEchoColorPushButton,
+            &QAbstractButton::pressed,
+            this,
+            &ClientPage::slot_onChangeCommandEchoColor);
 
     connect(ui->columnsSpinBox,
             QOverload<int>::of(&QSpinBox::valueChanged),
@@ -201,6 +207,13 @@ void ClientPage::updateFontAndColors()
     bgPix.fill(settings.backgroundColor);
     ui->bgColorPushButton->setIcon(QIcon(bgPix));
 
+    // The default (unset) ANSI foreground is drawn in the client's text color.
+    const auto echo = AnsiCombo::colorFromString(settings.commandEchoColor);
+    QPixmap echoPix(16, 16);
+    echoPix.fill(echo.fg.color.has_value() ? echo.getFgColor() : settings.foregroundColor);
+    ui->commandEchoColorPushButton->setIcon(QIcon(echoPix));
+    ui->commandEchoColorPushButton->setToolTip(settings.commandEchoColor);
+
     QPalette palette = ui->exampleLabel->palette();
     ui->exampleLabel->setAutoFillBackground(true);
     palette.setColor(QPalette::WindowText, settings.foregroundColor);
@@ -242,6 +255,18 @@ void ClientPage::slot_onChangeForegroundColor()
         foregroundColor = newColor;
         updateFontAndColors();
     }
+}
+
+void ClientPage::slot_onChangeCommandEchoColor()
+{
+    AnsiColorDialog::getColor(getConfig().integratedClient.commandEchoColor,
+                              this,
+                              [this](const QString &ansiString) {
+                                  // The dialog returns "" for the terminal default.
+                                  setConfig().integratedClient.commandEchoColor
+                                      = ansiString.isEmpty() ? QString("[0m") : ansiString;
+                                  updateFontAndColors();
+                              });
 }
 
 void ClientPage::slot_onChangeColumns(const int value)
