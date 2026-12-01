@@ -45,4 +45,5 @@ private Q_SLOTS:
     void spinnerBackspaces();
     void carriageReturnRedrawsPrompt();
     void rightToLeftTextStaysLeftToRight();
+    void manyColourRunsAreOneEdit();
 };

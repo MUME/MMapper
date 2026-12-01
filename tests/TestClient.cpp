@@ -675,6 +675,27 @@ void TestClient::rightToLeftTextStaysLeftToRight()
     QVERIFY(layout.lineAt(0).cursorToX(0) < 100.0);
 }
 
+void TestClient::manyColourRunsAreOneEdit()
+{
+    QTextDocument doc;
+    mmqt::AnsiTextToDocument conv{doc, mmqt::AnsiHtmlDefaults{}};
+    conv.init();
+
+    // A line with a colour change every few characters, like MUME's 24-bit colour test.
+    QString line;
+    for (int i = 0; i < 100; ++i) {
+        line += QString("\x1B[48;2;%1;0;0m#%2").arg(i).arg(i, 3, 10, QChar('0'));
+    }
+    line += "\x1B[0m\n";
+
+    // Each change to a laid out document lays it out again, so the runs must be one change.
+    std::ignore = doc.documentLayout(); // contentsChange is only emitted with a layout
+    QSignalSpy spy{&doc, &QTextDocument::contentsChange};
+    conv.displayText(line);
+    QCOMPARE(spy.count(), 1);
+    QCOMPARE(doc.begin().text().size(), qsizetype{400});
+}
+
 void TestClient::incompleteAnsiSuffix()
 {
     using mmqt::findIncompleteAnsiSuffix;

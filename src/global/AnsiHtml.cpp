@@ -336,6 +336,10 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
             [this, &add_raw](const QStringView non_url) { add_raw(non_url, format); });
     };
 
+    // One edit block, so a shown document is laid out once rather than after every insert,
+    // which is quadratic in the runs on a line with many colour changes.
+    cursor.beginEditBlock();
+
     // Display text using a cursor
     mmqt::foreach_regex(
         ansi_regex,
@@ -389,6 +393,8 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
                     foreach_backspace(text, try_add_backspace, add_formatted);
                 });
         });
+
+    cursor.endEditBlock();
 }
 
 void AnsiTextToDocument::limitScrollback(const int lineLimit)
