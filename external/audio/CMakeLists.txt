@@ -51,7 +51,8 @@ else()
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/${ASSETS_NAME}")
     add_custom_command(
         OUTPUT "${AUDIO_ASSETS_STAMP}"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${AUDIO_DOWNLOAD_DIR}" "${CMAKE_BINARY_DIR}/${ASSETS_NAME}"
+        COMMAND ${CMAKE_COMMAND} -DSRC=${AUDIO_DOWNLOAD_DIR} -DDST=${CMAKE_BINARY_DIR}/${ASSETS_NAME}
+                -P ${CMAKE_SOURCE_DIR}/cmake/CopyAssets.cmake
         COMMAND ${CMAKE_COMMAND} -E touch "${AUDIO_ASSETS_STAMP}"
         DEPENDS "${AUDIO_TARGET_DEPENDENCY}"
         COMMENT "Copying audio assets to ${ASSETS_NAME} directory"
