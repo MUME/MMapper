@@ -142,7 +142,8 @@ DisplayWidget::DisplayWidget(QWidget *const parent)
 
     // Set word wrap mode and other settings
     QFontMetrics fm{getDefaultFont()};
-    setLineWrapMode(QTextEdit::FixedColumnWidth);
+    // FixedColumnWidth counts some combining marks as columns, wrapping lines that fit
+    setLineWrapMode(QTextEdit::FixedPixelWidth);
     setWordWrapMode(QTextOption::WordWrap);
     setSizeIncrement(fm.averageCharWidth(), fm.lineSpacing());
     setTabStopDistance(fm.horizontalAdvance(" ") * TAB_WIDTH_SPACES);
@@ -278,8 +279,8 @@ void DisplayWidget::resizeEvent(QResizeEvent *const event)
     const int x = std::max(1, static_cast<int>(widthAvailable / getCharAdvance(fm)));
     const int y = std::max(1, static_cast<int>(heightAvailable / lineHeight));
 
-    // Set the line wrap width/height
-    setLineWrapColumnOrWidth(x);
+    // Set the line wrap width/height; the wrap width includes the document margins
+    setLineWrapColumnOrWidth(static_cast<int>(std::ceil(x * getCharAdvance(fm) + docMargins)));
     vscroll.setPageStep(y);
 
     // Inform user of new dimensions
