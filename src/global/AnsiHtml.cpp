@@ -17,6 +17,7 @@
 #include <QRegularExpression>
 #include <QTextDocument>
 #include <QTextFrame>
+#include <QTextOption>
 #include <QUrl>
 
 namespace { // anonymous
@@ -212,6 +213,12 @@ void AnsiTextToDocument::init()
     frameFormat.setBackground(defaults.defaultBg);
     frameFormat.setForeground(defaults.defaultFg);
     document.rootFrame()->setFrameFormat(frameFormat);
+
+    // Like a terminal, lay out every line left to right; otherwise Qt makes a line that starts
+    // with Arabic or Hebrew (after only digits, punctuation or symbols) right-to-left.
+    QTextOption option = document.defaultTextOption();
+    option.setTextDirection(Qt::LeftToRight);
+    document.setDefaultTextOption(option);
 
     format = cursor.charFormat();
     setAnsiDefaultFormat(format, defaults);

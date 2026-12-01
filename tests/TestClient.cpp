@@ -13,12 +13,14 @@
 #include "../src/proxy/GmcpMessage.h"
 
 #include <optional>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QTextLayout>
 #include <QtTest/QtTest>
 
 TestClient::TestClient()
@@ -652,6 +654,25 @@ void TestClient::carriageReturnRedrawsPrompt()
     conv.displayText(u"a\r");
     conv.displayText(u"\nb");
     QCOMPARE(doc.toPlainText(), QString("line\na\nb"));
+}
+
+void TestClient::rightToLeftTextStaysLeftToRight()
+{
+    QTextDocument doc;
+    mmqt::AnsiTextToDocument conv{doc, mmqt::AnsiHtmlDefaults{}};
+    conv.init();
+
+    // A row of MUME's unicode table: the first character with a direction is U+0608, which is
+    // Arabic; the LRM after it keeps the cells in order but comes too late to set the direction.
+    conv.displayText(
+        u"\x1B[1m060_\x1B[0m \u2502 \u2B1A \u2502 \u0606 \u2502 \u0607 \u2502 \u0608\u200E \u2502 "
+        u"\u0609 \u2502 \u060A \u2502 \u060B\u200E\n");
+    doc.setTextWidth(2000);
+    std::ignore = doc.size(); // lays out the document
+    const QTextLayout &layout = deref(doc.begin().layout());
+    QVERIFY(layout.lineCount() > 0);
+    // the line starts at the left edge, not right-aligned
+    QVERIFY(layout.lineAt(0).cursorToX(0) < 100.0);
 }
 
 void TestClient::incompleteAnsiSuffix()

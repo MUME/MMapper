@@ -44,4 +44,5 @@ private Q_SLOTS:
     void incompleteAnsiSuffix();
     void spinnerBackspaces();
     void carriageReturnRedrawsPrompt();
+    void rightToLeftTextStaysLeftToRight();
 };
