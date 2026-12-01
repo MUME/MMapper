@@ -43,4 +43,5 @@ private Q_SLOTS:
     void osc8Hyperlinks();
     void incompleteAnsiSuffix();
     void spinnerBackspaces();
+    void carriageReturnRedrawsPrompt();
 };

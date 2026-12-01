@@ -50,6 +50,9 @@ struct NODISCARD AnsiTextToDocument final
     // Backspaces not applied yet: each removes the previous character once more text
     // arrives, so a spinning prompt keeps showing its current frame meanwhile.
     int pendingBackspaces = 0;
+    // A carriage return not followed by a newline: the next text replaces the current line,
+    // as when MUME redraws the prompt.
+    bool pendingCarriageReturn = false;
 
     explicit AnsiTextToDocument(QTextDocument &document,
                                 AnsiHtmlDefaults def,

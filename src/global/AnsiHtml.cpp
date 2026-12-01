@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cassert>
 #include <functional>
+#include <utility>
 
 #include <QFont>
 #include <QRegularExpression>
@@ -258,11 +259,28 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
         pendingBackspaces = 0;
     };
 
-    auto add_raw = [this, &try_remove_backspace](const QStringView text,
-                                                 const QTextCharFormat &withFmt) {
+    auto clear_line = [this]() {
+        cursor.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
+        cursor.removeSelectedText();
+        pendingBackspaces = 0;
+    };
+
+    auto try_carriage_return = [this, &clear_line](const QStringView text) {
+        if (!std::exchange(pendingCarriageReturn, false)) {
+            return;
+        }
+        if (!text.startsWith(char_consts::C_NEWLINE)) {
+            clear_line(); // otherwise it's just CR LF
+        }
+    };
+
+    auto add_raw = [this,
+                    &try_carriage_return,
+                    &try_remove_backspace](const QStringView text, const QTextCharFormat &withFmt) {
         if (text.isEmpty()) {
             return;
         }
+        try_carriage_return(text);
         try_remove_backspace();
         cursor.insertText(text.toString(), withFmt);
     };
@@ -315,7 +333,7 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
     mmqt::foreach_regex(
         ansi_regex,
         input_str,
-        [this, &add_raw](const QStringView ansiStr) {
+        [this, &add_raw, &clear_line](const QStringView ansiStr) {
             assert(!ansiStr.isEmpty() && ansiStr.front() == char_consts::C_ESC);
             if (ansiStr.startsWith(u"\x1B]")) {
                 // OSC: only OSC 8 hyperlinks are supported; other OSC sequences are dropped.
@@ -329,6 +347,10 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
                     currentAnsi = updateAnsiFormat(format, defaults, currentAnsi, *optNewColor);
                 }
             } else if (mmqt::isAnsiEraseLine(ansiStr)) {
+                if (std::exchange(pendingCarriageReturn, false)) {
+                    clear_line();
+                    return;
+                }
                 if (pendingBackspaces > 0) {
                     // as before backspaces were counted, when this erased the backspace itself
                     --pendingBackspaces;
@@ -344,8 +366,21 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
                 }
             }
         },
-        [&try_add_backspace, &add_formatted](const QStringView textStr) {
-            foreach_backspace(textStr, try_add_backspace, add_formatted);
+        [this, &try_add_backspace, &add_formatted](QStringView textStr) {
+            // Telnet sends a bare carriage return as CR NUL.
+            QString withoutNul;
+            if (textStr.contains(QChar{char_consts::C_NUL})) {
+                withoutNul = textStr.toString();
+                withoutNul.remove(QChar{char_consts::C_NUL});
+                textStr = withoutNul;
+            }
+            foreach_char(
+                QChar{char_consts::C_CARRIAGE_RETURN},
+                textStr,
+                [this]() { pendingCarriageReturn = true; },
+                [&try_add_backspace, &add_formatted](const QStringView text) {
+                    foreach_backspace(text, try_add_backspace, add_formatted);
+                });
         });
 }
 

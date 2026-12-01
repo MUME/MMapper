@@ -627,6 +627,33 @@ void TestClient::spinnerBackspaces()
     QCOMPARE(doc.toPlainText(), QString("> \\\nx"));
 }
 
+void TestClient::carriageReturnRedrawsPrompt()
+{
+    QTextDocument doc;
+    mmqt::AnsiTextToDocument conv{doc, mmqt::AnsiHtmlDefaults{}};
+    conv.init();
+
+    conv.displayText(u"line\r\n");
+    // a prompt that ends with CR (telnet's CR NUL) is overwritten by the next one
+    conv.displayText(QStringView{u"o HP:Fine>\r\0", 12});
+    QCOMPARE(doc.toPlainText(), QString("line\no HP:Fine>"));
+    conv.displayText(u"o HP:Hurt>");
+    QCOMPARE(doc.toPlainText(), QString("line\no HP:Hurt>"));
+
+    // a prompt that starts with CR overwrites the previous one, also after a colour change
+    conv.displayText(u"\r\x1B[32m* HP:Fine>");
+    QCOMPARE(doc.toPlainText(), QString("line\n* HP:Fine>"));
+
+    // CR then erase-line clears the line right away
+    conv.displayText(u"\r\x1B[K");
+    QCOMPARE(doc.toPlainText(), QString("line\n"));
+
+    // CR LF is still a line break, even when split across chunks
+    conv.displayText(u"a\r");
+    conv.displayText(u"\nb");
+    QCOMPARE(doc.toPlainText(), QString("line\na\nb"));
+}
+
 void TestClient::incompleteAnsiSuffix()
 {
     using mmqt::findIncompleteAnsiSuffix;
