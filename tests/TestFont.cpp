@@ -4,6 +4,8 @@
 #include "../src/configuration/configuration.h"
 #include "../src/font/GlyphAtlas.h"
 
+#include <cstdlib>
+
 #include <QtGui/QFontDatabase>
 #include <QtTest/QtTest>
 
@@ -55,9 +57,13 @@ private slots:
 
         const auto shaped = atlas.shape("Black Hill");
         QCOMPARE(shaped.glyphs.size(), static_cast<size_t>(10));
-        // The advance is what Qt's own layout says it is (same hinting).
+        // The advance is what Qt's own metrics say it is, to within a pixel: depending on the
+        // platform's hinting, the layout and the metrics can round differently (62 vs 61 here
+        // on Linux).
         const QFontMetrics fm(atlas.getFont());
-        QCOMPARE(shaped.advance, fm.horizontalAdvance(QStringLiteral("Black Hill")));
+        const int expected = fm.horizontalAdvance(QStringLiteral("Black Hill"));
+        QVERIFY2(std::abs(shaped.advance - expected) <= 1,
+                 qPrintable(QString("%1 vs %2").arg(shaped.advance).arg(expected)));
         // ...and in the ballpark of master's baked Cantarell18 atlas (54px),
         // to catch a gross scale regression.
         QVERIFY2(shaped.advance >= 45 && shaped.advance <= 75,
