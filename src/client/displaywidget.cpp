@@ -282,6 +282,12 @@ void DisplayWidget::mouseReleaseEvent(QMouseEvent *const event)
         return;
     }
     QTextBrowser::mouseReleaseEvent(event);
+
+    // A plain click sends the user back to typing; a click that leaves a selection keeps
+    // focus here (see copyAvailable) so the selection can be copied.
+    if (event->button() == Qt::LeftButton && !textCursor().hasSelection()) {
+        getOutput().returnFocusToInput();
+    }
 }
 
 void DisplayWidget::resizeEvent(QResizeEvent *const event)
