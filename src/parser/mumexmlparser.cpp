@@ -22,6 +22,7 @@
 #include "../proxy/telnetfilter.h"
 #include "abstractparser.h"
 
+#include <algorithm>
 #include <cctype>
 #include <list>
 #include <optional>
@@ -222,6 +223,31 @@ bool MumeXmlParser::element(const QString &line)
         }
         return attributes;
     });
+
+    // <link href="...">text</link> is passed on to the user as an OSC 8 hyperlink.
+    if (line == "/link") {
+        m_lineToUser.append(QStringLiteral("\x1B]8;;\x1B\\"));
+        return true;
+    }
+    if (line == "link" || line.startsWith("link ")) {
+        for (const auto &[key, value] : attrs) {
+            if (key != "href") {
+                continue;
+            }
+            const auto latin1 = QString::fromLatin1(value.data(),
+                                                    static_cast<qsizetype>(value.size()));
+            const QString href = entities::decode(entities::EncodedString{latin1});
+            // URLs are printable ASCII (RFC 3986); this also keeps C0/C1 controls out of the OSC.
+            const bool isPrintableAscii = std::all_of(href.begin(), href.end(), [](const QChar qc) {
+                return qc.unicode() > 0x20 && qc.unicode() < 0x7F;
+            });
+            if (!href.isEmpty() && isPrintableAscii) {
+                m_lineToUser.append(QStringLiteral("\x1B]8;;") + href + QStringLiteral("\x1B\\"));
+            }
+            break;
+        }
+        return true;
+    }
 
     switch (m_xmlMode) {
     case XmlModeEnum::NONE:

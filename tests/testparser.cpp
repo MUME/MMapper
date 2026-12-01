@@ -46,6 +46,11 @@ void TestParser::removeAnsiMarksTest()
     QString expected("Hello world");
     ParserUtils::removeAnsiMarksInPlace(ansiString);
     QCOMPARE(ansiString, expected);
+
+    // OSC 8 hyperlinks, terminated by ST (ESC \) or BEL
+    QString oscString("see \033]8;;https://mume.org/\033\\MUME\033]8;;\a now");
+    ParserUtils::removeAnsiMarksInPlace(oscString);
+    QCOMPARE(oscString, QString("see MUME now"));
 }
 
 void TestParser::toAsciiTest()
