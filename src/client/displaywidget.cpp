@@ -262,6 +262,9 @@ void DisplayWidget::mouseReleaseEvent(QMouseEvent *const event)
 
 void DisplayWidget::resizeEvent(QResizeEvent *const event)
 {
+    auto &vscroll = deref(verticalScrollBar());
+    const bool wasAtBottom = vscroll.sliderPosition() == vscroll.maximum();
+
     const QFontMetricsF fm{getDefaultFont()};
     const qreal lineHeight = getLaidOutLineHeight(getDefaultFont());
     const qreal docMargins = 2.0 * document()->documentMargin();
@@ -277,7 +280,7 @@ void DisplayWidget::resizeEvent(QResizeEvent *const event)
 
     // Set the line wrap width/height
     setLineWrapColumnOrWidth(x);
-    verticalScrollBar()->setPageStep(y);
+    vscroll.setPageStep(y);
 
     // Inform user of new dimensions
     QString message = QString("Dimensions: %1x%2").arg(x).arg(y);
@@ -291,6 +294,11 @@ void DisplayWidget::resizeEvent(QResizeEvent *const event)
     }
 
     QTextEdit::resizeEvent(event);
+
+    // Qt keeps the top line in place, so shrinking would scroll away from the bottom.
+    if (wasAtBottom) {
+        vscroll.setSliderPosition(vscroll.maximum());
+    }
     updatePreview();
 }
 
