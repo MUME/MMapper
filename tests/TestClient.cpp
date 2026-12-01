@@ -654,6 +654,12 @@ void TestClient::carriageReturnRedrawsPrompt()
     conv.displayText(u"a\r");
     conv.displayText(u"\nb");
     QCOMPARE(doc.toPlainText(), QString("line\na\nb"));
+
+    // text after a prompt that erases the rest of its line, then redraws it, goes on it,
+    // as MUME sends it (with telnet's CR NUL)
+    conv.displayText(u"\r\npro> ");
+    conv.displayText(QStringView{u"\x1B[K\r\0\x1B[KDone.\r\n", 15});
+    QCOMPARE(doc.toPlainText(), QString("line\na\nb\nDone.\n"));
 }
 
 void TestClient::rightToLeftTextStaysLeftToRight()

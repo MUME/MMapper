@@ -644,9 +644,14 @@ void Proxy::allocParser()
 
             // A prompt that starts with CR or BS overwrites the previous one, and one that ends
             // with CR or BS is overwritten by the next prompt; after a CR, by any text, as in a
-            // terminal. Telnet sends a bare CR as CR NUL.
+            // terminal. Text that starts by erasing the rest of the prompt's line (ESC [ K), as
+            // MUME does after a prompt it redraws, also goes on it. Telnet sends a bare CR as
+            // CR NUL.
             auto isOverwrite = [](const QChar c) {
                 return c == char_consts::C_CARRIAGE_RETURN || c == char_consts::C_BACKSPACE;
+            };
+            auto startsWithEraseLine = [](QStringView sv) {
+                return sv.startsWith(u"\x1b[K") || sv.startsWith(u"\x1b[0K");
             };
             auto withoutTrailingNul = [](QStringView sv) {
                 while (!sv.empty() && sv.back() == char_consts::C_NUL) {
@@ -658,6 +663,7 @@ void Proxy::allocParser()
             const bool overwritesPrompt
                 = m_wasPrompt
                   && ((!s.isEmpty() && isOverwrite(s.front()) && !startsWithNewline(s))
+                      || startsWithEraseLine(s)
                       || (!lastPromptEnd.empty()
                           && (lastPromptEnd.back() == char_consts::C_CARRIAGE_RETURN
                               || (isPrompt && isOverwrite(lastPromptEnd.back())))));
