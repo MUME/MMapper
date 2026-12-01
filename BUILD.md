@@ -45,6 +45,8 @@ sudo apt-get update
 sudo apt-get install -y build-essential zlib1g-dev libssl-dev libglm-dev cmake ninja-build qt6-base-dev qt6-base-dev-tools libqt6opengl6-dev libqt6websockets6-dev qtkeychain-qt6-dev qt6-multimedia-dev libqt6svg6-dev
 ```
 
+On newer releases (e.g. Ubuntu 26.04), `libqt6websockets6-dev` is named `qt6-websockets-dev`: use that name instead.
+
 After installing dependencies, build as usual:
 
 ```bash
