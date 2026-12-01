@@ -6,6 +6,7 @@
 #include "../src/client/InputHistory.h"
 #include "../src/configuration/configuration.h"
 #include "../src/global/AnsiHtml.h"
+#include "../src/global/AnsiTextUtils.h"
 #include "../src/mpi/MumeEditOptions.h"
 #include "../src/mpi/MumeEditOptionsJson.h"
 #include "../src/mpi/RemoteEditDocumentOps.h"
@@ -605,6 +606,30 @@ void TestClient::osc8Hyperlinks()
     const QTextCharFormat fmt = doc.begin().begin().fragment().charFormat();
     QCOMPARE(fmt.anchorHref(), QString("https://mume.org/caf%C3%A9"));
     QCOMPARE(fmt.toolTip(), QString::fromUtf8("https://mume.org/café"));
+}
+
+void TestClient::incompleteAnsiSuffix()
+{
+    using mmqt::findIncompleteAnsiSuffix;
+
+    // complete text
+    QCOMPARE(findIncompleteAnsiSuffix(u"plain"), qsizetype{-1});
+    QCOMPARE(findIncompleteAnsiSuffix(u"a\x1B[31mb"), qsizetype{-1});
+    QCOMPARE(findIncompleteAnsiSuffix(u"a\x1B]8;;http://x\x1B\\b"), qsizetype{-1});
+    QCOMPARE(findIncompleteAnsiSuffix(u"a\x1B]8;;http://x\ab"), qsizetype{-1});
+    QCOMPARE(findIncompleteAnsiSuffix(u"a\x1B(B"), qsizetype{-1});
+
+    // a chunk that ends in the middle of a sequence
+    QCOMPARE(findIncompleteAnsiSuffix(u"#5b9b\x1B"), qsizetype{5});
+    QCOMPARE(findIncompleteAnsiSuffix(u"ab\x1B[48;2;184"), qsizetype{2});
+    QCOMPARE(findIncompleteAnsiSuffix(u"ab\x1B]8;;http://ex"), qsizetype{2});
+    // the ESC of the ST that ends an OSC
+    QCOMPARE(findIncompleteAnsiSuffix(u"ab\x1B]8;;http://x\x1B"), qsizetype{2});
+    // a later sequence after a finished one
+    QCOMPARE(findIncompleteAnsiSuffix(u"\x1B[1mab\x1B["), qsizetype{6});
+
+    // a stray ESC [ with nothing after it for too long isn't held back forever
+    QCOMPARE(findIncompleteAnsiSuffix(QString{u"\x1B["} + QString(100, u'1')), qsizetype{-1});
 }
 
 QTEST_MAIN(TestClient)

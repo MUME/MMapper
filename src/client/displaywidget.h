@@ -105,6 +105,8 @@ private:
     DisplayWidgetOutputs *m_output = nullptr;
     AnsiTextHelper m_ansiTextHelper;
     QTimer *m_timer = nullptr;
+    // an escape sequence the last chunk of text ended in the middle of
+    QString m_pendingEscape;
     bool m_canCopy = false;
     // Touch long-press -> the standard context menu (copy, select all, ...),
     // which touch cannot otherwise reach; see mousePressEvent().

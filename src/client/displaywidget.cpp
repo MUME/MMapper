@@ -12,6 +12,7 @@
 #include <cassert>
 #include <cmath>
 #include <memory>
+#include <utility>
 
 #include <QApplication>
 #include <QMessageLogContext>
@@ -384,7 +385,15 @@ void DisplayWidget::slot_displayText(const QStringView str)
         }
     };
 
-    const QString text = replaceOscBelWithSt(str);
+    // Hold back an escape sequence that continues in the next chunk.
+    QString chunk = std::exchange(m_pendingEscape, {});
+    chunk.append(str);
+    if (const qsizetype cut = mmqt::findIncompleteAnsiSuffix(chunk); cut >= 0) {
+        m_pendingEscape = chunk.mid(cut);
+        chunk.truncate(cut);
+    }
+
+    const QString text = replaceOscBelWithSt(chunk);
     foreach_char(mmqt::QC_ALERT, text, on_bell, [this](const QStringView nonBellText) {
         m_ansiTextHelper.displayText(nonBellText);
     });

@@ -1112,6 +1112,12 @@ NODISCARD extern bool isValidAnsiColor(const QString &ansi);
 NODISCARD extern bool isAnsiEraseLine(QStringView ansi);
 NODISCARD extern bool isAnsiEraseLine(const QString &ansi);
 
+/// Returns where an escape sequence that `text` ends in the middle of begins, or -1.
+/// Text arrives in chunks, so a sequence can be split across two of them; the caller
+/// holds that tail back and prepends it to the next chunk. Gives up (-1) on an
+/// unreasonably long unfinished sequence, so a stray ESC can't swallow the output.
+NODISCARD extern qsizetype findIncompleteAnsiSuffix(QStringView text);
+
 /**
  * NOTE:
  * 1. Code will assert() if the text does not contain any ansi strings.

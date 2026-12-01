@@ -1762,6 +1762,39 @@ NODISCARD bool isAnsiEraseLine(const QString &ansi)
     return isAnsiEraseLine(QStringView{ansi});
 }
 
+qsizetype findIncompleteAnsiSuffix(const QStringView text)
+{
+    static constexpr qsizetype MAX_OSC = 4096; // e.g. an OSC 8 hyperlink with a long URI
+    static constexpr qsizetype MAX_CSI = 64;
+
+    // An OSC (ESC ] ...) ends with BEL or ST (ESC \).
+    if (const qsizetype osc = text.lastIndexOf(u"\x1B]"); osc >= 0) {
+        const auto rest = text.mid(osc + 2);
+        if (!rest.contains(QChar{u'\a'}) && !rest.contains(u"\x1B\\")) {
+            return text.size() - osc <= MAX_OSC ? osc : -1;
+        }
+    }
+
+    const qsizetype esc = text.lastIndexOf(QChar{char_consts::C_ESC});
+    if (esc < 0) {
+        return -1;
+    }
+    const auto tail = text.mid(esc);
+    if (tail.size() == 1) {
+        return esc;
+    }
+    if (tail[1] != char_consts::C_OPEN_BRACKET) {
+        return -1; // a two-character sequence, e.g. ESC (
+    }
+    // A CSI (ESC [ ...) ends with a letter, as the display parses it.
+    for (const QChar c : tail.mid(2)) {
+        if ((c >= u'A' && c <= u'Z') || (c >= u'a' && c <= u'z')) {
+            return -1;
+        }
+    }
+    return tail.size() <= MAX_CSI ? esc : -1;
+}
+
 void AnsiColorParser::for_each(QStringView ansi) const
 {
     using namespace mmqt;

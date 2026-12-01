@@ -41,4 +41,5 @@ private Q_SLOTS:
     void decodeUtf8OrLatin1Test();
     void linkifiedUrlKeepsSurroundingFont();
     void osc8Hyperlinks();
+    void incompleteAnsiSuffix();
 };
