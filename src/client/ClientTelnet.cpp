@@ -84,6 +84,7 @@ void ClientTelnet::connectToHost(ConnectionListener &listener)
 void ClientTelnet::onConnected()
 {
     reset();
+    m_utf8Decoder.resetState();
     m_output.connected();
 }
 
@@ -141,7 +142,7 @@ void ClientTelnet::virt_sendToMapper(const RawBytes &data, bool /*goAhead*/)
 {
     // The encoding for the built-in client is always Utf8.
     assert(getEncoding() == CharacterEncodingEnum::UTF8);
-    QString out = QString::fromUtf8(data.getQByteArray());
+    QString out = m_utf8Decoder.decode(data.getQByteArray());
 
     // REVISIT: Why is virt_sendToMapper() calling sendToUser()? One needs to be renamed?
     m_output.sendToUser(out);
