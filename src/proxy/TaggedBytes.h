@@ -17,6 +17,7 @@
     X(TelnetCharset)        \
     X(TelnetIac)            \
     X(TelnetMssp)           \
+    X(TelnetNewEnviron)     \
     X(TelnetTermType)       \
     X(Utf8)
 // clang-format on

@@ -416,6 +416,11 @@ void Proxy::allocUserTelnet()
             // forwarded (to mud)
             getMudTelnet().onRelayTermType(bytes);
         }
+        void virt_onRelayNewEnvironFromUserToMud(const TelnetNewEnvironBytes &bytes) final
+        {
+            // forwarded (to mud)
+            getMudTelnet().onRelayNewEnviron(bytes);
+        }
     };
 
     auto &pipe = getPipeline();
@@ -505,6 +510,12 @@ void Proxy::allocMudTelnet()
         {
             // forwarded (to user)
             getUserTelnet().onSendMSSPToUser(bytes);
+        }
+
+        void virt_onRelayNewEnvironFromMudToUser(const TelnetNewEnvironBytes &bytes) final
+        {
+            // forwarded (to user)
+            getUserTelnet().onRelayNewEnvironRequest(bytes);
         }
 
         void virt_onTryCharLogin() final

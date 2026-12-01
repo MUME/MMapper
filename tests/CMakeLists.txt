@@ -153,6 +153,8 @@ set(proxy_SRCS
     ../src/proxy/GmcpModule.h
     ../src/proxy/GmcpUtils.cpp
     ../src/proxy/GmcpUtils.h
+    ../src/proxy/NewEnviron.cpp
+    ../src/proxy/NewEnviron.h
     ../src/proxy/telnetfilter.cpp
     ../src/proxy/telnetfilter.h
      )

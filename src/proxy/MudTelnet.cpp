@@ -417,6 +417,33 @@ void MudTelnet::onRelayTermType(const TelnetTermTypeBytes &terminalType)
     }
 }
 
+void MudTelnet::onRelayNewEnviron(const TelnetNewEnvironBytes &data)
+{
+    // Remember what the user's client reports, so it can be announced to MUME
+    // as soon as NEW-ENVIRON is negotiated, even if the client said it earlier.
+    new_environ::merge(m_userEnviron, new_environ::parseVariables(data.getQByteArray().mid(1)));
+
+    if (getOptions().myOptionState[OPT_NEW_ENVIRON]) {
+        sendNewEnviron(data);
+    }
+}
+
+void MudTelnet::virt_onNewEnvironEnabled()
+{
+    if (m_userEnviron.empty()) {
+        return;
+    }
+    sendNewEnviron(TelnetNewEnvironBytes{new_environ::encode(new_environ::INFO, m_userEnviron)});
+}
+
+void MudTelnet::virt_receiveNewEnviron(const TelnetNewEnvironBytes &data)
+{
+    // MNES requests are answered by the user's client
+    if (static_cast<uint8_t>(data.at(0)) == new_environ::SEND) {
+        m_outputs.onRelayNewEnvironFromMudToUser(data);
+    }
+}
+
 void MudTelnet::onLoginCredentials(const QString &name, const QString &password)
 {
     sendGmcpMessage(

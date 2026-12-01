@@ -590,6 +590,8 @@ set(mmapper_SRCS
     proxy/GmcpUtils.h
     proxy/MudTelnet.cpp
     proxy/MudTelnet.h
+    proxy/NewEnviron.cpp
+    proxy/NewEnviron.h
     proxy/ProxyParserApi.cpp
     proxy/ProxyParserApi.h
     proxy/TcpSocket.cpp

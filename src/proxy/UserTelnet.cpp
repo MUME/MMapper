@@ -11,6 +11,7 @@
 #include "../global/LineUtils.h"
 #include "../global/TextUtils.h"
 #include "../global/emojis.h"
+#include "NewEnviron.h"
 
 #include <ostream>
 #include <sstream>
@@ -97,6 +98,8 @@ void UserTelnet::onConnected()
     requestTelnetOption(TN_DO, OPT_TERMINAL_TYPE);
     requestTelnetOption(TN_DO, OPT_NAWS);
     requestTelnetOption(TN_DO, OPT_CHARSET);
+    // MNES requests from MUME are passed on to the user's client
+    requestTelnetOption(TN_DO, OPT_NEW_ENVIRON);
     // Most clients expect the server (i.e. MMapper) to send IAC WILL GMCP
     requestTelnetOption(TN_WILL, OPT_GMCP);
     // Request permission to replace IAC GA with IAC EOR
@@ -231,6 +234,29 @@ void UserTelnet::virt_receiveTerminalType(const TelnetTermTypeBytes &data)
         qDebug() << "Received Terminal Type" << data;
     }
     m_outputs.onRelayTermTypeFromUserToMud(data);
+}
+
+void UserTelnet::onRelayNewEnvironRequest(const TelnetNewEnvironBytes &data)
+{
+    const auto &options = getOptions();
+    if (options.hisOptionState[OPT_NEW_ENVIRON] && options.heAnnouncedState[OPT_NEW_ENVIRON]) {
+        sendNewEnviron(data);
+        return;
+    }
+
+    // The user's client doesn't support NEW-ENVIRON, so answer that nothing is defined.
+    m_outputs.onRelayNewEnvironFromUserToMud(
+        TelnetNewEnvironBytes{new_environ::encode(new_environ::IS, {})});
+}
+
+void UserTelnet::virt_receiveNewEnviron(const TelnetNewEnvironBytes &data)
+{
+    // Only replies and updates are relayed; the user's client has no business sending SEND.
+    const auto cmd = static_cast<uint8_t>(data.at(0));
+    if (cmd != new_environ::IS && cmd != new_environ::INFO) {
+        return;
+    }
+    m_outputs.onRelayNewEnvironFromUserToMud(data);
 }
 
 void UserTelnet::virt_receiveWindowSize(const int x, const int y)

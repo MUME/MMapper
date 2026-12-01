@@ -46,6 +46,7 @@ static constexpr uint8_t OPT_TERMINAL_TYPE = 24;
 static constexpr uint8_t OPT_EOR = 25;
 static constexpr uint8_t OPT_NAWS = 31;
 static constexpr uint8_t OPT_LINEMODE = 34;
+static constexpr uint8_t OPT_NEW_ENVIRON = 39;
 static constexpr uint8_t OPT_CHARSET = 42;
 static constexpr uint8_t OPT_MSSP = 70;
 static constexpr uint8_t OPT_COMPRESS2 = 86;
@@ -202,6 +203,7 @@ protected:
     void sendTerminalTypeRequest();
     void sendGmcpMessage(const GmcpMessage &msg);
     void sendMudServerStatus(const TelnetMsspBytes &);
+    void sendNewEnviron(const TelnetNewEnvironBytes &);
     void sendLineModeEdit();
     void requestTelnetOption(unsigned char type, unsigned char subnegBuffer);
 
@@ -220,16 +222,20 @@ private:
         return false;
     }
     virtual void virt_onGmcpEnabled() {}
+    /// called once we have agreed to the other side's DO NEW-ENVIRON
+    virtual void virt_onNewEnvironEnabled() {}
     virtual void virt_receiveEchoMode(bool) {}
     virtual void virt_receiveGmcpMessage(const GmcpMessage &) {}
     virtual void virt_receiveTerminalType(const TelnetTermTypeBytes &) {}
     virtual void virt_receiveMudServerStatus(const TelnetMsspBytes &) {}
+    virtual void virt_receiveNewEnviron(const TelnetNewEnvironBytes &) {}
     virtual void virt_receiveWindowSize(int, int) {}
     virtual void virt_sendRawData(const TelnetIacBytes &data) = 0;
     virtual void virt_sendToMapper(const RawBytes &, bool goAhead) = 0;
 
 protected:
     void onGmcpEnabled() { virt_onGmcpEnabled(); }
+    void onNewEnvironEnabled() { virt_onNewEnvironEnabled(); }
     void receiveEchoMode(const bool b)
     {
         m_echoMode = b;
@@ -238,6 +244,7 @@ protected:
     void receiveGmcpMessage(const GmcpMessage &msg) { virt_receiveGmcpMessage(msg); }
     void receiveTerminalType(const TelnetTermTypeBytes &ba) { virt_receiveTerminalType(ba); }
     void receiveMudServerStatus(const TelnetMsspBytes &ba) { virt_receiveMudServerStatus(ba); }
+    void receiveNewEnviron(const TelnetNewEnvironBytes &ba) { virt_receiveNewEnviron(ba); }
     void receiveWindowSize(int x, int y) { virt_receiveWindowSize(x, y); }
 
     /// Send out the data. Does not double IACs, this must be done

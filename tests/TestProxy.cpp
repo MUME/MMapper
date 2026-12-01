@@ -7,6 +7,7 @@
 #include "../src/proxy/GmcpMessage.h"
 #include "../src/proxy/GmcpModule.h"
 #include "../src/proxy/GmcpUtils.h"
+#include "../src/proxy/NewEnviron.h"
 #include "../src/proxy/telnetfilter.h"
 
 #include <QDebug>
@@ -66,6 +67,69 @@ void TestProxy::gmcpModuleTest()
 void TestProxy::telnetFilterTest()
 {
     test::test_telnetfilter();
+}
+
+void TestProxy::newEnvironTest()
+{
+    using namespace new_environ;
+    const auto bytes = [](std::initializer_list<char> list) {
+        return QByteArray(list.begin(), static_cast<qsizetype>(list.size()));
+    };
+
+    const std::vector<Variable> known{{false, "CLIENT_NAME", QByteArray{"MMapper"}},
+                                      {false, "MTTS", QByteArray{"781"}}};
+
+    // "SEND" and "SEND VAR" both ask for everything
+    const QByteArray all = bytes({IS, VAR}) + "CLIENT_NAME" + bytes({VAL}) + "MMapper"
+                           + bytes({VAR}) + "MTTS" + bytes({VAL}) + "781";
+    QCOMPARE(makeReply(bytes({SEND}), known), all);
+    QCOMPARE(makeReply(bytes({SEND, VAR}), known), all);
+
+    // MUME's request: all VARs plus OSC_HYPERLINKS, a USERVAR that it asks for as a VAR
+    const std::vector<Variable> withLinks{{false, "MTTS", QByteArray{"781"}},
+                                          {true, "OSC_HYPERLINKS", QByteArray{"1"}}};
+    QCOMPARE(makeReply(bytes({SEND, VAR, VAR}) + "OSC_HYPERLINKS", withLinks),
+             bytes({IS, VAR}) + "MTTS" + bytes({VAL}) + "781" + bytes({VAR}) + "OSC_HYPERLINKS"
+                 + bytes({VAL}) + "1");
+    // all VARs leaves the USERVAR out
+    QCOMPARE(makeReply(bytes({SEND, VAR}), withLinks),
+             bytes({IS, VAR}) + "MTTS" + bytes({VAL}) + "781");
+
+    // names match regardless of type; the reply uses the requested type
+    QCOMPARE(makeReply(bytes({SEND, USERVAR}) + "MTTS", known),
+             bytes({IS, USERVAR}) + "MTTS" + bytes({VAL}) + "781");
+
+    // "SEND VAR USERVAR" asks for all of both types
+    QCOMPARE(makeReply(bytes({SEND, VAR, USERVAR}), known), all);
+
+    // specific variables, in the requested order; unknown ones are undefined
+    QCOMPARE(makeReply(bytes({SEND, VAR}) + "MTTS" + bytes({VAR}) + "IPADDRESS" + bytes({USERVAR})
+                           + "FOO",
+                       known),
+             bytes({IS, VAR}) + "MTTS" + bytes({VAL}) + "781" + bytes({VAR}) + "IPADDRESS"
+                 + bytes({USERVAR}) + "FOO");
+
+    // control bytes in names and values are escaped, and round-trip
+    const std::vector<Variable> odd{{false, bytes({'A', ESC, 'B'}), bytes({VAR, 'x', USERVAR})}};
+    const QByteArray encoded = encode(INFO, odd);
+    QCOMPARE(encoded, bytes({INFO, VAR, 'A', ESC, ESC, 'B', VAL, ESC, VAR, 'x', ESC, USERVAR}));
+    const auto parsed = parseVariables(encoded.mid(1));
+    QCOMPARE(parsed.size(), size_t{1});
+    QCOMPARE(parsed[0].name, odd[0].name);
+    QCOMPARE(parsed[0].value, odd[0].value);
+
+    // merge replaces variables of the same name and type, and appends new ones
+    std::vector<Variable> merged{{false, "MTTS", QByteArray{"13"}}};
+    merge(merged, {{false, "MTTS", QByteArray{"781"}}, {true, "MTTS", QByteArray{"1"}}});
+    QCOMPARE(merged.size(), size_t{2});
+    QCOMPARE(merged[0].value, std::optional<QByteArray>{QByteArray{"781"}});
+    QVERIFY(merged[1].isUserVar);
+
+    // a defined-but-empty value is distinct from an undefined one
+    const auto empty = parseVariables(bytes({VAR}) + "X" + bytes({VAL, VAR}) + "Y");
+    QCOMPARE(empty.size(), size_t{2});
+    QCOMPARE(empty[0].value, std::optional<QByteArray>{QByteArray{}});
+    QVERIFY(!empty[1].value.has_value());
 }
 
 QTEST_MAIN(TestProxy)

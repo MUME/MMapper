@@ -63,6 +63,8 @@ public:
 private:
     void virt_sendToMapper(const RawBytes &, bool goAhead) final;
     void virt_receiveEchoMode(bool) final;
+    void virt_receiveNewEnviron(const TelnetNewEnvironBytes &) final;
+    void virt_onNewEnvironEnabled() final;
     void virt_sendRawData(const TelnetIacBytes &data) final;
 
 public:
