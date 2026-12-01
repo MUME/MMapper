@@ -608,6 +608,25 @@ void TestClient::osc8Hyperlinks()
     QCOMPARE(fmt.toolTip(), QString::fromUtf8("https://mume.org/café"));
 }
 
+void TestClient::spinnerBackspaces()
+{
+    QTextDocument doc;
+    mmqt::AnsiTextToDocument conv{doc, mmqt::AnsiHtmlDefaults{}};
+    conv.init();
+
+    // a spinning prompt: each frame stays visible, with nothing after it, until the next
+    conv.displayText(u"> |\b");
+    QCOMPARE(doc.toPlainText(), QString("> |"));
+    conv.displayText(u"/\b");
+    QCOMPARE(doc.toPlainText(), QString("> /"));
+    conv.displayText(u"-\b\\");
+    QCOMPARE(doc.toPlainText(), QString("> \\"));
+
+    // a backspace doesn't reach into the previous line
+    conv.displayText(u"\n\b\bx");
+    QCOMPARE(doc.toPlainText(), QString("> \\\nx"));
+}
+
 void TestClient::incompleteAnsiSuffix()
 {
     using mmqt::findIncompleteAnsiSuffix;

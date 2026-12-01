@@ -47,6 +47,9 @@ struct NODISCARD AnsiTextToDocument final
     bool linkify = true;
     // Target of the open OSC 8 hyperlink, if it is a valid http, https or mailto URL.
     std::optional<QString> oscLinkHref;
+    // Backspaces not applied yet: each removes the previous character once more text
+    // arrives, so a spinning prompt keeps showing its current frame meanwhile.
+    int pendingBackspaces = 0;
 
     explicit AnsiTextToDocument(QTextDocument &document,
                                 AnsiHtmlDefaults def,

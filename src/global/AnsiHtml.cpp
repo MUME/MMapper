@@ -235,15 +235,14 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
     // (Yes, technically we could abuse the cursor this to achieve a similar result, but the
     // cursor is used in multiple functions, so that might be too fragile.)
     //
-    // Current solution: simulate the backspace operation by adding a backspace character to the
-    // buffer, and then later remove the backspace and previous character.
+    // Current solution: count the backspace, and remove the previous character once more text
+    // arrives.
     //
     // MUME could send a telnet event that signals that the player is waiting,
     // and then we could display the waiting state some other way.
     //
     // Or we could just ignore the backspaces and display "\|/-" instead of the animation.
-    //
-    // It might also be worth considering using an emoji or an icon instead of C_BACKSPACE.
+
     static const volatile bool allow_backspaces = true;
 
     // note: debug_backspaces effectively implies allow_backspaces == false,
@@ -252,28 +251,18 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
     static const volatile bool debug_backspaces = false;
 
     auto try_remove_backspace = [this]() {
-        if (!allow_backspaces) {
-            return;
-        }
-
-        const auto block = cursor.block();
-        if (!block.isValid() || cursor.block().length() == 0) {
-            return;
-        }
-
-        const auto text = block.text();
-        if (text.isNull() || text.isEmpty() || text.back() != char_consts::C_BACKSPACE) {
-            return;
-        }
-
-        cursor.deletePreviousChar();
-        if (block.length() > 0) {
+        // A backspace never reaches back into the previous line.
+        for (; pendingBackspaces > 0 && cursor.positionInBlock() > 0; --pendingBackspaces) {
             cursor.deletePreviousChar();
         }
+        pendingBackspaces = 0;
     };
 
     auto add_raw = [this, &try_remove_backspace](const QStringView text,
                                                  const QTextCharFormat &withFmt) {
+        if (text.isEmpty()) {
+            return;
+        }
         try_remove_backspace();
         cursor.insertText(text.toString(), withFmt);
     };
@@ -284,21 +273,9 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
             return;
         }
 
-        if (!allow_backspaces || cursor.position() < 1) {
-            return;
+        if (allow_backspaces && pendingBackspaces < cursor.positionInBlock()) {
+            ++pendingBackspaces;
         }
-
-        const auto block = cursor.block();
-        if (!block.isValid() && block.length() < 1) {
-            return;
-        }
-
-        const auto text = block.text();
-        if (text.isNull() || text.isEmpty()) {
-            return;
-        }
-
-        add_raw(mmqt::QS_BACKSPACE, {});
     };
 
     // Keep the surrounding format (font, size, ANSI attributes), so links stay aligned.
@@ -352,6 +329,11 @@ void AnsiTextToDocument::displayText(const QStringView input_str)
                     currentAnsi = updateAnsiFormat(format, defaults, currentAnsi, *optNewColor);
                 }
             } else if (mmqt::isAnsiEraseLine(ansiStr)) {
+                if (pendingBackspaces > 0) {
+                    // as before backspaces were counted, when this erased the backspace itself
+                    --pendingBackspaces;
+                    return;
+                }
                 cursor.movePosition(QTextCursor::Left, QTextCursor::MoveAnchor, 1);
                 cursor.movePosition(QTextCursor::End, QTextCursor::KeepAnchor);
                 cursor.removeSelectedText();
