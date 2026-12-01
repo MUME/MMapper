@@ -92,7 +92,8 @@ void MumeXmlParser::parse(const TelnetData &data, const bool isGoAhead)
     m_lineFlags.remove(LineFlagEnum::NONE);
 
     std::string_view utf8 = mmqt::toStdStringViewRaw(data.line.getQByteArray());
-    charset::foreach_codepoint_utf8(utf8, [this](const char32_t c) {
+    // Don't transliterate: this text is shown to the user, and map data is sanitized separately.
+    charset::foreach_codepoint_utf8_unfriendly(utf8, [this](const char32_t c) {
         if (m_readingTag) {
             if (c == char_consts::C_GREATER_THAN) {
                 // send tag
