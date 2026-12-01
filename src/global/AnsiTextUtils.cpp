@@ -896,7 +896,8 @@ static uint8_t clamp255(const int32_t n)
 std::string_view to_hex_color_string_view(AnsiColor16Enum ansi)
 {
     // TODO: support switching between different color standards.
-    static const std::string_view black("#2E3436");
+    // Tango, except black: Tango's #2E3436 is dark gray, unlike most terminals.
+    static const std::string_view black("#000000");
     static const std::string_view BLACK("#555753");
     static const std::string_view red("#CC0000");
     static const std::string_view RED("#EF2929");

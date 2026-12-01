@@ -133,7 +133,7 @@ void TestGlobal::ansiToRgbTest()
         QCOMPARE(mmqt::ansi256toRgb(ansi256), color);
     };
 
-    testOne(0, "#2E3436", AnsiColor16Enum::black);
+    testOne(0, "#000000", AnsiColor16Enum::black);
     testOne(6, "#06989A", AnsiColor16Enum::cyan);
     testOne(7, "#D3D7CF", AnsiColor16Enum::white);
 
