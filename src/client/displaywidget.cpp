@@ -8,6 +8,9 @@
 #include "../global/AnsiTextUtils.h"
 #include "../global/window_utils.h"
 
+#include <algorithm>
+#include <cassert>
+#include <cmath>
 #include <memory>
 
 #include <QApplication>
@@ -26,6 +29,35 @@
 namespace { // anonymous
 
 const constexpr int TAB_WIDTH_SPACES = 8;
+
+// 'M' is among the widest glyphs, so proportional fonts err toward fewer columns.
+NODISCARD qreal getCharAdvance(const QFontMetricsF &fm)
+{
+    const qreal advance = fm.horizontalAdvance(QLatin1Char('M'));
+    assert(advance > 0.0);
+    return advance > 0.0 ? advance : 1.0;
+}
+
+// Line height as actually laid out, which rounds each line up to whole pixels and may differ
+// from QFontMetricsF::lineSpacing() (e.g. 17 vs 16.28 for Menlo 14).
+NODISCARD qreal getLineHeight(const QFont &font)
+{
+    static constexpr int LINES = 10;
+    QTextDocument doc;
+    doc.setDocumentMargin(0);
+    QTextCharFormat format;
+    format.setFont(font);
+    QTextCursor cursor{&doc};
+    cursor.insertText("M", format);
+    const qreal one = doc.size().height();
+    for (int i = 1; i < LINES; ++i) {
+        cursor.insertBlock();
+        cursor.insertText("M", format);
+    }
+    const qreal height = (doc.size().height() - one) / (LINES - 1);
+    assert(height > 0.0);
+    return height > 0.0 ? height : QFontMetricsF{font}.lineSpacing();
+}
 
 void foreach_char(const QChar qchar,
                   const QStringView text,
@@ -142,15 +174,17 @@ DisplayWidget::~DisplayWidget() = default;
 QSize DisplayWidget::sizeHint() const
 {
     const auto &settings = getConfig().integratedClient;
-    const auto &margins = contentsMargins();
-    const int frame = frameWidth() * 2;
-    QFontMetrics fm{getDefaultFont()};
-    const int scrollbarExtent = style()->pixelMetric(QStyle::PM_ScrollBarExtent);
+    const QFontMetricsF fm{getDefaultFont()};
+    const qreal docMargins = 2.0 * document()->documentMargin();
 
-    int x = (settings.columns * fm.averageCharWidth()) + margins.left() + margins.right()
-            + scrollbarExtent + frame;
-    int y = (settings.rows * fm.lineSpacing()) + margins.top() + margins.bottom() + scrollbarExtent
-            + frame;
+    // frame, margins and scrollbar
+    const QSize chrome = size() - maximumViewportSize();
+
+    const int x = static_cast<int>(std::ceil(settings.columns * getCharAdvance(fm) + docMargins))
+                  + chrome.width();
+    const int y = static_cast<int>(
+                      std::ceil(settings.rows * getLineHeight(getDefaultFont()) + docMargins))
+                  + chrome.height();
 
     return QSize(x, y);
 }
@@ -220,25 +254,17 @@ void DisplayWidget::mouseReleaseEvent(QMouseEvent *const event)
 
 void DisplayWidget::resizeEvent(QResizeEvent *const event)
 {
-    const auto &margins = contentsMargins();
-    QFontMetrics fm{getDefaultFont()};
-    const int scrollbarExtent = style()->pixelMetric(QStyle::PM_ScrollBarExtent);
-    const int frame = frameWidth() * 2;
+    const QFontMetricsF fm{getDefaultFont()};
+    const qreal docMargins = 2.0 * document()->documentMargin();
 
-    int widthAvailable = size().width() - margins.left() - margins.right() - scrollbarExtent
-                         - frame;
-    int heightAvailable = size().height() - margins.top() - margins.bottom() - scrollbarExtent
-                          - frame;
+    // excludes frame, margins and scrollbar
+    const QSize viewportSize = maximumViewportSize();
+    const qreal widthAvailable = viewportSize.width() - docMargins;
+    const qreal heightAvailable = viewportSize.height() - docMargins;
 
-    int x = widthAvailable / fm.averageCharWidth();
-    int y = heightAvailable / fm.lineSpacing();
-
-    // REVISIT: Right now only Mac is correct and we need to replace these row hacks
-    if constexpr (CURRENT_PLATFORM == PlatformEnum::Linux) {
-        y -= 6;
-    } else if constexpr (CURRENT_PLATFORM == PlatformEnum::Windows) {
-        y -= 2;
-    }
+    // QFontMetrics::averageCharWidth() rounds down, overestimating the columns
+    const int x = std::max(1, static_cast<int>(widthAvailable / getCharAdvance(fm)));
+    const int y = std::max(1, static_cast<int>(heightAvailable / getLineHeight(getDefaultFont())));
 
     // Set the line wrap width/height
     setLineWrapColumnOrWidth(x);
