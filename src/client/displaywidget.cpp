@@ -38,27 +38,6 @@ NODISCARD qreal getCharAdvance(const QFontMetricsF &fm)
     return advance > 0.0 ? advance : 1.0;
 }
 
-// Line height as actually laid out, which rounds each line up to whole pixels and may differ
-// from QFontMetricsF::lineSpacing() (e.g. 17 vs 16.28 for Menlo 14).
-NODISCARD qreal getLineHeight(const QFont &font)
-{
-    static constexpr int LINES = 10;
-    QTextDocument doc;
-    doc.setDocumentMargin(0);
-    QTextCharFormat format;
-    format.setFont(font);
-    QTextCursor cursor{&doc};
-    cursor.insertText("M", format);
-    const qreal one = doc.size().height();
-    for (int i = 1; i < LINES; ++i) {
-        cursor.insertBlock();
-        cursor.insertText("M", format);
-    }
-    const qreal height = (doc.size().height() - one) / (LINES - 1);
-    assert(height > 0.0);
-    return height > 0.0 ? height : QFontMetricsF{font}.lineSpacing();
-}
-
 void foreach_char(const QChar qchar,
                   const QStringView text,
                   const std::function<void()> &callback_qchar,
@@ -80,6 +59,25 @@ void foreach_char(const QChar qchar,
 }
 
 } // namespace
+
+qreal getLaidOutLineHeight(const QFont &font)
+{
+    static constexpr int LINES = 10;
+    QTextDocument doc;
+    doc.setDocumentMargin(0);
+    QTextCharFormat format;
+    format.setFont(font);
+    QTextCursor cursor{&doc};
+    cursor.insertText("M", format);
+    const qreal one = doc.size().height();
+    for (int i = 1; i < LINES; ++i) {
+        cursor.insertBlock();
+        cursor.insertText("M", format);
+    }
+    const qreal height = (doc.size().height() - one) / (LINES - 1);
+    assert(height > 0.0);
+    return height > 0.0 ? height : QFontMetricsF{font}.lineSpacing();
+}
 
 FontDefaults::FontDefaults()
 {
@@ -185,6 +183,7 @@ QSize DisplayWidget::sizeHint() const
 {
     const auto &settings = getConfig().integratedClient;
     const QFontMetricsF fm{getDefaultFont()};
+    const qreal lineHeight = getLaidOutLineHeight(getDefaultFont());
     const qreal docMargins = 2.0 * document()->documentMargin();
 
     // frame, margins and scrollbar
@@ -192,8 +191,7 @@ QSize DisplayWidget::sizeHint() const
 
     const int x = static_cast<int>(std::ceil(settings.columns * getCharAdvance(fm) + docMargins))
                   + chrome.width();
-    const int y = static_cast<int>(
-                      std::ceil(settings.rows * getLineHeight(getDefaultFont()) + docMargins))
+    const int y = static_cast<int>(std::ceil(settings.rows * lineHeight + docMargins))
                   + chrome.height();
 
     return QSize(x, y);
@@ -265,6 +263,7 @@ void DisplayWidget::mouseReleaseEvent(QMouseEvent *const event)
 void DisplayWidget::resizeEvent(QResizeEvent *const event)
 {
     const QFontMetricsF fm{getDefaultFont()};
+    const qreal lineHeight = getLaidOutLineHeight(getDefaultFont());
     const qreal docMargins = 2.0 * document()->documentMargin();
 
     // excludes frame, margins and scrollbar
@@ -274,7 +273,7 @@ void DisplayWidget::resizeEvent(QResizeEvent *const event)
 
     // QFontMetrics::averageCharWidth() rounds down, overestimating the columns
     const int x = std::max(1, static_cast<int>(widthAvailable / getCharAdvance(fm)));
-    const int y = std::max(1, static_cast<int>(heightAvailable / getLineHeight(getDefaultFont())));
+    const int y = std::max(1, static_cast<int>(heightAvailable / lineHeight));
 
     // Set the line wrap width/height
     setLineWrapColumnOrWidth(x);

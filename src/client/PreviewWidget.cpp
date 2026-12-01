@@ -6,10 +6,13 @@
 #include "../configuration/configuration.h"
 #include "displaywidget.h"
 
+#include <cmath>
+
+#include <QCoreApplication>
 #include <QFont>
-#include <QFontMetrics>
 #include <QScrollBar>
 #include <QTextEdit>
+#include <QWheelEvent>
 
 PreviewWidget::PreviewWidget(QWidget *parent)
     : QTextEdit(parent)
@@ -27,11 +30,21 @@ PreviewWidget::PreviewWidget(QWidget *parent)
     setFocusPolicy(Qt::NoFocus);
     setVisible(false);
 
-    // Set maximum height based on configured lines and font metrics
-    int lineCount = qMax(1, settings.linesOfPeekPreview);
-    QFontMetrics fontMetrics(helper.core.format.font());
-    int lineHeight = fontMetrics.height();
-    setMaximumHeight(lineHeight * lineCount);
+    // Fit exactly the configured number of lines, plus document margins and frame
+    const int lineCount = qMax(1, settings.linesOfPeekPreview);
+    const qreal textHeight = lineCount * getLaidOutLineHeight(helper.core.format.font())
+                             + 2.0 * document()->documentMargin();
+    const int chrome = size().height() - maximumViewportSize().height();
+    setMaximumHeight(static_cast<int>(std::ceil(textHeight)) + chrome);
+}
+
+void PreviewWidget::wheelEvent(QWheelEvent *const event)
+{
+    if (m_wheelTarget) {
+        QCoreApplication::sendEvent(m_wheelTarget, event);
+    } else {
+        event->ignore();
+    }
 }
 
 void PreviewWidget::displayText(const QString &textToShow)

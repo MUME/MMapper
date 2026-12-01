@@ -27,6 +27,10 @@ class QResizeEvent;
 class QTextDocument;
 class QWidget;
 
+// Line height as actually laid out, which rounds each line up to whole pixels and may differ
+// from QFontMetricsF::lineSpacing() (e.g. 17 vs 16.28 for Menlo 14).
+NODISCARD qreal getLaidOutLineHeight(const QFont &font);
+
 struct NODISCARD FontDefaults final
 {
     QFont serverOutputFont;

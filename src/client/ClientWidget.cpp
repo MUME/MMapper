@@ -44,6 +44,7 @@ ClientWidget::ClientWidget(ConnectionListener &listener,
 
     ui.input->installEventFilter(this);
     ui.display->setFocusPolicy(Qt::TabFocus);
+    ui.preview->setWheelTarget(ui.display->viewport());
 
     // The card asks how to play; the preference can answer instead, and
     // the web build has only the built-in client.
