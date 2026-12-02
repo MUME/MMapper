@@ -79,6 +79,10 @@ void MainWindow::setCompactLayout(const bool compact)
     if (compact) {
         m_expandedState = saveState();
         if (!m_compactState.isEmpty() && restoreState(m_compactState)) {
+            adoptStrayDocksIntoCompactGroup();
+            // Whichever tab was in front when the state was saved, the
+            // client is what a compact user comes back to.
+            m_dockDialogClient->raise();
             applyCompactChrome(true);
             fitCompactWindowToScreen();
             return;
@@ -97,6 +101,46 @@ void MainWindow::setCompactLayout(const bool compact)
     }
 }
 
+std::array<QDockWidget *, 9> MainWindow::panelDocks() const
+{
+    // Every panel that belongs in the compact layout's tab group. A new panel
+    // only needs to be added here.
+    return {m_dockDialogClient,
+            m_dockDialogGroup,
+            m_dockDialogRoom,
+            m_dockDialogDescription,
+            m_dockDialogLog,
+            m_dockDialogAdventure,
+            m_dockDialogTimers,
+            m_dockDialogAsync,
+            m_dockDialogRemoteEdits};
+}
+
+void MainWindow::adoptStrayDocksIntoCompactGroup()
+{
+    // A stored compact state predates any panel added since it was saved, and
+    // restoreState() leaves such a panel where the expanded layout had it
+    // (e.g. the right edge). Tab those into the group below the map.
+    QDockWidget *group = nullptr;
+    for (QDockWidget *const dock : panelDocks()) {
+        if (!dock->isFloating() && dockWidgetArea(dock) == Qt::BottomDockWidgetArea) {
+            group = dock;
+            break;
+        }
+    }
+    for (QDockWidget *const dock : panelDocks()) {
+        if (dock->isFloating() || dockWidgetArea(dock) == Qt::BottomDockWidgetArea) {
+            continue;
+        }
+        addDockWidget(Qt::BottomDockWidgetArea, dock);
+        if (group != nullptr) {
+            tabifyDockWidget(group, dock);
+        } else {
+            group = dock;
+        }
+    }
+}
+
 void MainWindow::buildDefaultCompactLayout()
 {
     for (QToolBar *const toolBar : findChildren<QToolBar *>()) {
@@ -105,17 +149,8 @@ void MainWindow::buildDefaultCompactLayout()
 
     // One tabbed group so a single panel shows at a time, below the
     // map; hidden docks stay hidden and appear as tabs when shown.
-    const std::array<QDockWidget *, 9> docks{m_dockDialogClient,
-                                             m_dockDialogGroup,
-                                             m_dockDialogRoom,
-                                             m_dockDialogDescription,
-                                             m_dockDialogLog,
-                                             m_dockDialogAdventure,
-                                             m_dockDialogTimers,
-                                             m_dockDialogAsync,
-                                             m_dockDialogRemoteEdits};
     QDockWidget *first = nullptr;
-    for (QDockWidget *const dock : docks) {
+    for (QDockWidget *const dock : panelDocks()) {
         dock->setFloating(false);
         addDockWidget(Qt::BottomDockWidgetArea, dock);
         if (first == nullptr) {
@@ -166,10 +201,46 @@ void MainWindow::fitClientDockToTerminal()
     }
 }
 
+bool MainWindow::fillsScreen() const
+{
+    return isMaximized() || isFullScreen();
+}
+
+QSize MainWindow::expectedWindowSize() const
+{
+    // A window restored maximized or fullscreen hasn't been resized yet at
+    // startup, so size() is still its small normal geometry; what it will
+    // occupy is the screen.
+    const QScreen *const scr = screen();
+    const QSize screenSize = scr != nullptr ? scr->availableSize() : QSize();
+    return fillsScreen() && screenSize.isValid() ? screenSize : size();
+}
+
 QSize MainWindow::compactLayoutProbeSize() const
 {
     const QScreen *const scr = screen();
-    return CompactLayout::probeSize(size(), scr != nullptr ? scr->availableSize() : QSize());
+    return CompactLayout::probeSize(expectedWindowSize(),
+                                    scr != nullptr ? scr->availableSize() : QSize());
+}
+
+void MainWindow::applyPendingDockState()
+{
+    // restoreState() in readSettings() ran while a maximized window still had
+    // its small normal size, so Qt clamped the docks to fit it. The first
+    // resize of the maximized window gives it its real size; restore then.
+    if (m_pendingDockState.isEmpty() || !isVisible() || !fillsScreen()) {
+        return;
+    }
+    QByteArray state;
+    state.swap(m_pendingDockState);
+    QMetaObject::invokeMethod(
+        this,
+        [this, state]() {
+            if (!m_compact && !restoreState(state)) {
+                qWarning() << "Unable to restore the dock state after maximizing";
+            }
+        },
+        Qt::QueuedConnection);
 }
 
 void MainWindow::fitCompactWindowToScreen()

@@ -520,6 +520,11 @@ void MainWindow::readSettings()
     }
 
     m_compactState = settings.windowStateCompact;
+
+    // See applyPendingDockState().
+    if (!settings.firstRun && fillsScreen()) {
+        m_pendingDockState = settings.windowState;
+    }
 }
 
 void MainWindow::writeSettings()
@@ -1912,6 +1917,14 @@ void MainWindow::showEvent(QShowEvent *const event)
         });
     });
     event->accept();
+}
+
+void MainWindow::resizeEvent(QResizeEvent *const event)
+{
+    QMainWindow::resizeEvent(event);
+    if (event->size() != event->oldSize()) {
+        applyPendingDockState();
+    }
 }
 
 void MainWindow::slot_newFile()
