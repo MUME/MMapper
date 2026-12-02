@@ -723,7 +723,8 @@ void TestClient::incompleteAnsiSuffix()
     QCOMPARE(findIncompleteAnsiSuffix(u"\x1B[1mab\x1B["), qsizetype{6});
 
     // a stray ESC [ with nothing after it for too long isn't held back forever
-    QCOMPARE(findIncompleteAnsiSuffix(QString{u"\x1B["} + QString(100, u'1')), qsizetype{-1});
+    QCOMPARE(findIncompleteAnsiSuffix(QString::fromUtf16(u"\x1B[") + QString(100, QChar(u'1'))),
+             qsizetype{-1});
 }
 
 QTEST_MAIN(TestClient)
