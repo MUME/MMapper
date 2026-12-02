@@ -21,4 +21,5 @@ private Q_SLOTS:
     void mapScrollerScrollMath();
     void compactLayoutPolicy();
     void undiscoveredRoomsDialog();
+    void findRoomsTest();
 };

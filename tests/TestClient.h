@@ -35,4 +35,8 @@ private Q_SLOTS:
     void remoteEditFindWrapsAround();
     void remoteEditReplaceAllReplacesEveryOccurrence();
     void remoteEditStatusReportsTabsLongLinesAndTrailingSpace();
+    void defaultCharacterEncodingIsUtf8();
+    void mumeEditOptionsAllowedRangesValidation();
+    void parseMumeEditOptionsFromGmcp();
+    void decodeUtf8OrLatin1Test();
 };
