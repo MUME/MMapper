@@ -1,4 +1,4 @@
-#include "tokenmanager.h"
+#include "portraitmanager.h"
 
 #include "../configuration/configuration.h"
 #include "../display/Filenames.h"
@@ -18,7 +18,7 @@
 #include <QSet>
 
 namespace {
-TokenManager *g_tokenManager = nullptr;
+PortraitManager *g_portraitManager = nullptr;
 }
 
 const QString kForceFallback(QStringLiteral("__force_fallback__"));
@@ -47,16 +47,16 @@ static QString findOverride(const QMap<QString, QString> &overrides, const QStri
     return {};
 }
 
-QString TokenManager::overrideFor(const QString &displayName)
+QString PortraitManager::overrideFor(const QString &displayName)
 {
-    const auto &over = getConfig().groupManager.tokenOverrides;
+    const auto &over = getConfig().groupManager.portraitOverrides;
     const auto it = over.constFind(displayName.trimmed());
     return (it != over.constEnd()) ? it.value() : QString();
 }
 
-QString TokenManager::bearOverrideFor(const QString &displayName)
+QString PortraitManager::bearOverrideFor(const QString &displayName)
 {
-    return findOverride(getConfig().groupManager.bearTokenOverrides, displayName);
+    return findOverride(getConfig().groupManager.bearPortraitOverrides, displayName);
 }
 
 static QString textureCacheKey(const QString &key, const bool bearForm)
@@ -95,10 +95,10 @@ static SharedMMTexture makeTextureFromPixmap(const QPixmap &px)
     return mmtex;
 }
 
-TokenManager::TokenManager(QObject *parent)
+PortraitManager::PortraitManager(QObject *parent)
     : QObject(parent)
 {
-    g_tokenManager = this;
+    g_portraitManager = this;
     scanDirectories();
 
     m_rescanTimer.setSingleShot(true);
@@ -108,91 +108,91 @@ TokenManager::TokenManager(QObject *parent)
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
         scheduleDirectoryScan();
     });
-    connect(&m_rescanTimer, &QTimer::timeout, this, &TokenManager::scanDirectories);
+    connect(&m_rescanTimer, &QTimer::timeout, this, &PortraitManager::scanDirectories);
 }
 
-TokenManager::~TokenManager()
+PortraitManager::~PortraitManager()
 {
-    if (g_tokenManager == this) {
-        g_tokenManager = nullptr;
+    if (g_portraitManager == this) {
+        g_portraitManager = nullptr;
     }
 }
 
-void TokenManager::scheduleDirectoryScan()
+void PortraitManager::scheduleDirectoryScan()
 {
     m_rescanTimer.start(100);
 }
 
-void TokenManager::slot_resourcesDirectoryChanged()
+void PortraitManager::slot_resourcesDirectoryChanged()
 {
     scheduleDirectoryScan();
 }
 
-TokenImportResultEnum TokenManager::importTokenImage(const QString &sourcePath,
-                                                     const bool replaceExisting,
-                                                     QString &tokenName,
-                                                     QString &errorMessage)
+PortraitImportResultEnum PortraitManager::importPortraitImage(const QString &sourcePath,
+                                                              const bool replaceExisting,
+                                                              QString &portraitName,
+                                                              QString &errorMessage)
 {
     const QFileInfo sourceInfo(sourcePath);
     if (!sourceInfo.isFile()) {
         errorMessage = tr("The selected image file could not be found.");
-        return TokenImportResultEnum::FAILED;
+        return PortraitImportResultEnum::FAILED;
     }
 
     const QString resourcesDirectory = getConfig().canvas.resourcesDirectory;
     if (resourcesDirectory.isEmpty()) {
         errorMessage = tr("No resource directory has been configured.");
-        return TokenImportResultEnum::FAILED;
+        return PortraitImportResultEnum::FAILED;
     }
 
-    const QString tokensDirectory = QDir(resourcesDirectory).filePath(QStringLiteral("tokens"));
-    if (!QDir().mkpath(tokensDirectory)) {
-        errorMessage = tr("The tokens folder could not be created:\n%1").arg(tokensDirectory);
-        return TokenImportResultEnum::FAILED;
+    const QString portraitsDirectory = QDir(resourcesDirectory).filePath(QStringLiteral("portraits"));
+    if (!QDir().mkpath(portraitsDirectory)) {
+        errorMessage = tr("The portraits folder could not be created:\n%1").arg(portraitsDirectory);
+        return PortraitImportResultEnum::FAILED;
     }
 
-    const QString destinationPath = QDir(tokensDirectory).filePath(sourceInfo.fileName());
+    const QString destinationPath = QDir(portraitsDirectory).filePath(sourceInfo.fileName());
     const QFileInfo destinationInfo(destinationPath);
-    tokenName = sourceInfo.completeBaseName();
+    portraitName = sourceInfo.completeBaseName();
 
     if (sourceInfo.canonicalFilePath() == destinationInfo.canonicalFilePath()) {
         scheduleDirectoryScan();
-        return TokenImportResultEnum::IMPORTED;
+        return PortraitImportResultEnum::IMPORTED;
     }
 
     if (destinationInfo.exists() && !replaceExisting) {
-        return TokenImportResultEnum::ALREADY_EXISTS;
+        return PortraitImportResultEnum::ALREADY_EXISTS;
     }
 
-    const auto existingToken = m_availableFiles.constFind(normalizeKey(tokenName));
-    if (existingToken != m_availableFiles.cend()) {
-        const QFileInfo existingInfo(existingToken.value());
+    const auto existingPortrait = m_availableFiles.constFind(normalizeKey(portraitName));
+    if (existingPortrait != m_availableFiles.cend()) {
+        const QFileInfo existingInfo(existingPortrait.value());
         const QString existingPath = existingInfo.absoluteFilePath();
-        const QString relativePath = QDir(tokensDirectory).relativeFilePath(existingPath);
-        const bool existingIsUserToken = relativePath != QStringLiteral("..")
-                                         && !relativePath.startsWith(QStringLiteral("../"))
-                                         && !QDir::isAbsolutePath(relativePath);
-        if (existingIsUserToken
+        const QString relativePath = QDir(portraitsDirectory).relativeFilePath(existingPath);
+        const bool existingIsUserPortrait = relativePath != QStringLiteral("..")
+                                            && !relativePath.startsWith(QStringLiteral("../"))
+                                            && !QDir::isAbsolutePath(relativePath);
+        if (existingIsUserPortrait
             && existingInfo.fileName().compare(sourceInfo.fileName(), Qt::CaseInsensitive) != 0) {
             errorMessage
-                = tr("A token with the same selectable name already exists as %1. Rename the new "
+                = tr("A portrait with the same selectable name already exists as %1. Rename the new "
                      "image or remove the existing file before importing it.")
                       .arg(existingInfo.fileName());
-            return TokenImportResultEnum::FAILED;
+            return PortraitImportResultEnum::FAILED;
         }
     }
 
     QFile sourceFile(sourcePath);
     if (!sourceFile.open(QIODevice::ReadOnly)) {
         errorMessage = tr("The selected image could not be read:\n%1").arg(sourceFile.errorString());
-        return TokenImportResultEnum::FAILED;
+        return PortraitImportResultEnum::FAILED;
     }
 
     QSaveFile destinationFile(destinationPath);
     if (!destinationFile.open(QIODevice::WriteOnly)) {
         errorMessage = tr("The image could not be saved to:\n%1\n%2")
                            .arg(destinationPath, destinationFile.errorString());
-        return TokenImportResultEnum::FAILED;
+        return PortraitImportResultEnum::FAILED;
     }
 
     while (!sourceFile.atEnd()) {
@@ -202,7 +202,7 @@ TokenImportResultEnum TokenManager::importTokenImage(const QString &sourcePath,
                 errorMessage = tr("The selected image could not be read:\n%1")
                                    .arg(sourceFile.errorString());
                 destinationFile.cancelWriting();
-                return TokenImportResultEnum::FAILED;
+                return PortraitImportResultEnum::FAILED;
             }
             break;
         }
@@ -210,29 +210,29 @@ TokenImportResultEnum TokenManager::importTokenImage(const QString &sourcePath,
             errorMessage = tr("The image could not be saved to:\n%1\n%2")
                                .arg(destinationPath, destinationFile.errorString());
             destinationFile.cancelWriting();
-            return TokenImportResultEnum::FAILED;
+            return PortraitImportResultEnum::FAILED;
         }
     }
 
     if (!destinationFile.commit()) {
         errorMessage = tr("The image could not be saved to:\n%1\n%2")
                            .arg(destinationPath, destinationFile.errorString());
-        return TokenImportResultEnum::FAILED;
+        return PortraitImportResultEnum::FAILED;
     }
 
     scheduleDirectoryScan();
-    return TokenImportResultEnum::IMPORTED;
+    return PortraitImportResultEnum::IMPORTED;
 }
 
-void TokenManager::scanDirectories()
+void PortraitManager::scanDirectories()
 {
     for (const QString &path : m_availableFiles) {
         QPixmapCache::remove(path);
     }
-    for (const QString &path : m_tokenPathCache) {
+    for (const QString &path : m_portraitPathCache) {
         QPixmapCache::remove(path);
     }
-    m_tokenPathCache.clear();
+    m_portraitPathCache.clear();
     m_availableFiles.clear();
     const QStringList watchedFiles = m_watcher.files();
     const QStringList watchedDirectories = m_watcher.directories();
@@ -243,9 +243,9 @@ void TokenManager::scanDirectories()
         m_watcher.removePaths(watchedDirectories);
     }
 
-    const QString userTokensDir = QDir(getConfig().canvas.resourcesDirectory)
-                                      .filePath(QStringLiteral("tokens"));
-    const QString assetTokensDir = QDir(getAssetsPath()).filePath(QStringLiteral("tokens"));
+    const QString userPortraitsDir = QDir(getConfig().canvas.resourcesDirectory)
+                                         .filePath(QStringLiteral("portraits"));
+    const QString assetPortraitsDir = QDir(getAssetsPath()).filePath(QStringLiteral("portraits"));
 
     const QList<QByteArray> supportedFormats = QImageReader::supportedImageFormats();
     const QSet<QByteArray> formats(supportedFormats.begin(), supportedFormats.end());
@@ -291,28 +291,28 @@ void TokenManager::scanDirectories()
     };
 
     // Preserve the existing mod-first lookup, then fall back to packaged assets
-    // and finally to any token images compiled into the Qt resource system.
-    scanDirectory(userTokensDir, true);
-    scanDirectory(assetTokensDir, false);
-    scanDirectory(QStringLiteral(":/tokens"), false);
+    // and finally to any portrait images compiled into the Qt resource system.
+    scanDirectory(userPortraitsDir, true);
+    scanDirectory(assetPortraitsDir, false);
+    scanDirectory(QStringLiteral(":/portraits"), false);
 
-    if (!QDir(userTokensDir).exists()) {
-        m_watcher.addPath(QFileInfo(userTokensDir).absolutePath());
+    if (!QDir(userPortraitsDir).exists()) {
+        m_watcher.addPath(QFileInfo(userPortraitsDir).absolutePath());
     }
 
     m_pendingTextureChanges = true;
-    emit sig_tokensChanged();
+    emit sig_portraitsChanged();
 }
 
-QPixmap TokenManager::loadToken(const QString &lookup)
+QPixmap PortraitManager::loadPortrait(const QString &lookup)
 {
     QString resolvedKey = normalizeKey(lookup);
     if (resolvedKey.isEmpty()) {
         resolvedKey = QStringLiteral("blank_character");
     }
 
-    if (m_tokenPathCache.contains(resolvedKey)) {
-        QString path = m_tokenPathCache[resolvedKey];
+    if (m_portraitPathCache.contains(resolvedKey)) {
+        QString path = m_portraitPathCache[resolvedKey];
         QPixmap cached;
         if (QPixmapCache::find(path, &cached)) {
             return cached;
@@ -322,14 +322,14 @@ QPixmap TokenManager::loadToken(const QString &lookup)
             QPixmapCache::insert(path, pix);
             return pix;
         }
-        qWarning() << "TokenManager: Cached path was invalid:" << path;
+        qWarning() << "PortraitManager: Cached path was invalid:" << path;
     }
 
     const auto availableIt = m_availableFiles.constFind(resolvedKey);
     if (availableIt != m_availableFiles.cend()) {
         const QString &path = availableIt.value();
 
-        m_tokenPathCache[resolvedKey] = path;
+        m_portraitPathCache[resolvedKey] = path;
 
         QPixmap cached;
         if (QPixmapCache::find(path, &cached)) {
@@ -341,7 +341,7 @@ QPixmap TokenManager::loadToken(const QString &lookup)
             QPixmapCache::insert(path, pix);
             return pix;
         } else {
-            qWarning() << "TokenManager: Failed to load image from path:" << path;
+            qWarning() << "PortraitManager: Failed to load image from path:" << path;
         }
     } else {
         return {};
@@ -350,7 +350,7 @@ QPixmap TokenManager::loadToken(const QString &lookup)
     return {};
 }
 
-QPixmap TokenManager::getToken(const QString &key, const bool bearForm)
+QPixmap PortraitManager::getPortrait(const QString &key, const bool bearForm)
 {
     if (m_fallbackPixmap.isNull()) {
         m_fallbackPixmap.load(":/pixmaps/char-room-sel.png");
@@ -363,46 +363,46 @@ QPixmap TokenManager::getToken(const QString &key, const bool bearForm)
     if (bearForm) {
         const QString bearOverride = bearOverrideFor(key);
         if (!bearOverride.isEmpty() && bearOverride != kForceFallback) {
-            if (QPixmap selected = loadToken(bearOverride); !selected.isNull()) {
+            if (QPixmap selected = loadPortrait(bearOverride); !selected.isNull()) {
                 return selected;
             }
         }
 
-        const QString defaultBearName = getConfig().groupManager.defaultBearToken;
+        const QString defaultBearName = getConfig().groupManager.defaultBearPortrait;
         if (!defaultBearName.isEmpty()) {
-            if (QPixmap defaultBear = loadToken(defaultBearName); !defaultBear.isNull()) {
+            if (QPixmap defaultBear = loadPortrait(defaultBearName); !defaultBear.isNull()) {
                 return defaultBear;
             }
         }
-        if (QPixmap builtInBear = loadToken(QStringLiteral("Bear-M")); !builtInBear.isNull()) {
+        if (QPixmap builtInBear = loadPortrait(QStringLiteral("Bear-M")); !builtInBear.isNull()) {
             return builtInBear;
         }
 
         // Keep self visible even if neither the selected image nor Bear-M.png is available.
-        return getToken(key, false);
+        return getPortrait(key, false);
     }
 
-    const QString tokenOverride = overrideFor(key);
-    if (tokenOverride == kForceFallback) {
+    const QString portraitOverride = overrideFor(key);
+    if (portraitOverride == kForceFallback) {
         return m_fallbackPixmap;
     }
 
-    const QString lookup = tokenOverride.isEmpty() ? key : tokenOverride;
-    if (QPixmap token = loadToken(lookup); !token.isNull()) {
-        return token;
+    const QString lookup = portraitOverride.isEmpty() ? key : portraitOverride;
+    if (QPixmap portrait = loadPortrait(lookup); !portrait.isNull()) {
+        return portrait;
     }
 
-    qWarning() << "TokenManager: No match found for key:" << normalizeKey(lookup);
+    qWarning() << "PortraitManager: No match found for key:" << normalizeKey(lookup);
     return m_fallbackPixmap;
 }
 
-TokenManager &tokenManager()
+PortraitManager &portraitManager()
 {
-    static TokenManager instance; // created on first call (post-QGuiApp)
+    static PortraitManager instance; // created on first call (post-QGuiApp)
     return instance;
 }
 
-MMTextureId TokenManager::textureIdFor(const QString &key, const bool bearForm)
+MMTextureId PortraitManager::textureIdFor(const QString &key, const bool bearForm)
 {
     const QString cacheKey = textureCacheKey(key, bearForm);
     if (m_textureCache.contains(cacheKey))
@@ -411,7 +411,7 @@ MMTextureId TokenManager::textureIdFor(const QString &key, const bool bearForm)
     return INVALID_MM_TEXTURE_ID;
 }
 
-MMTextureId TokenManager::uploadNow(const QString &key, const bool bearForm, const QPixmap &px)
+MMTextureId PortraitManager::uploadNow(const QString &key, const bool bearForm, const QPixmap &px)
 {
     SharedMMTexture tex = makeTextureFromPixmap(px);
     MMTextureId id = tex->getId();
@@ -424,7 +424,7 @@ MMTextureId TokenManager::uploadNow(const QString &key, const bool bearForm, con
     return id;
 }
 
-void TokenManager::clearOpenGLTextures(OpenGL &gl)
+void PortraitManager::clearOpenGLTextures(OpenGL &gl)
 {
     for (const SharedMMTexture &texture : m_ownedTextures) {
         gl.setTextureLookup(texture->getId(), {});
@@ -434,27 +434,27 @@ void TokenManager::clearOpenGLTextures(OpenGL &gl)
     m_pendingTextureChanges = false;
 }
 
-void TokenManager::processPendingTextureChanges(OpenGL &gl)
+void PortraitManager::processPendingTextureChanges(OpenGL &gl)
 {
     if (m_pendingTextureChanges && QOpenGLContext::currentContext()) {
         clearOpenGLTextures(gl);
     }
 }
 
-void TokenManager::invalidateTextures()
+void PortraitManager::invalidateTextures()
 {
     m_pendingTextureChanges = true;
 }
 
-void TokenManager::cleanupOpenGLTexturesIfCreated(OpenGL &gl)
+void PortraitManager::cleanupOpenGLTexturesIfCreated(OpenGL &gl)
 {
-    if (g_tokenManager != nullptr && QOpenGLContext::currentContext() != nullptr) {
-        g_tokenManager->clearOpenGLTextures(gl);
+    if (g_portraitManager != nullptr && QOpenGLContext::currentContext() != nullptr) {
+        g_portraitManager->clearOpenGLTextures(gl);
     }
 }
 
 // retrieve pointer later
-SharedMMTexture TokenManager::textureById(MMTextureId id) const
+SharedMMTexture PortraitManager::textureById(MMTextureId id) const
 {
     for (const auto &ptr : m_ownedTextures)
         if (ptr->getId() == id)

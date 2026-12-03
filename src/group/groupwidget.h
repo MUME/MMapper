@@ -48,14 +48,14 @@ private:
     QTimer *m_pulseTimer = nullptr;
 
     void updateColumnVisibility();
-    void updateTokenSizing();
+    void updatePortraitSizing();
     void updatePulseTimer();
 
 private:
     QAction *m_center = nullptr;
     QAction *m_recolor = nullptr;
-    QAction *m_setIcon = nullptr;
-    QAction *m_useDefaultIcon = nullptr;
+    QAction *m_setPortrait = nullptr;
+    QAction *m_useDefaultPortrait = nullptr;
     SharedGroupChar selectedCharacter;
 
 public:
@@ -74,7 +74,7 @@ public slots:
     void slot_mapUnloaded() { deref(m_model).setMapLoaded(false); }
     void slot_mapLoaded() { deref(m_model).setMapLoaded(true); }
     void slot_groupSettingsChanged();
-    void slot_tokensChanged();
+    void slot_portraitsChanged();
 
 private slots:
     void slot_onCharacterAdded(SharedGroupChar character);

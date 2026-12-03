@@ -6,7 +6,7 @@
 #include "../configuration/configuration.h"
 #include "../group/CGroupChar.h"
 #include "../group/mmapper2group.h"
-#include "../group/tokenmanager.h"
+#include "../group/portraitmanager.h"
 #include "../map/roomid.h"
 #include "../mapdata/mapdata.h"
 #include "../mapdata/roomselection.h"
@@ -305,20 +305,22 @@ void CharacterBatch::CharFakeGL::drawBox(const Coordinate coord,
         }
     }
 
-    if (!dispName.isEmpty() && getConfig().groupManager.showMapTokens && numAlreadyInRoom == 0) {
-        const Color tokenColor{1.f, 1.f, 1.f, 1.f};
+    if (!dispName.isEmpty() && getConfig().groupManager.showMapPortraits && numAlreadyInRoom == 0) {
+        const Color portraitColor{1.f, 1.f, 1.f, 1.f};
         const auto &mtx = m_stack.top().modelView;
 
-        auto pushVert = [this, &tokenColor, &mtx](const glm::vec2 &roomPos, const glm::vec2 &uv) {
+        auto pushVert = [this, &portraitColor, &mtx](const glm::vec2 &roomPos, const glm::vec2 &uv) {
             const auto tmp = mtx * glm::vec4(roomPos, 0.f, 1.f);
-            m_charTokenQuads.emplace_back(tokenColor, glm::vec3{uv, 0.f}, glm::vec3{tmp / tmp.w});
+            m_charPortraitQuads.emplace_back(portraitColor,
+                                             glm::vec3{uv, 0.f},
+                                             glm::vec3{tmp / tmp.w});
         };
 
         // Scale the room quad around its center to 80% so the character square remains visible.
-        static constexpr float kTokenScale = 0.80f;
+        static constexpr float kPortraitScale = 0.80f;
         const glm::vec2 center = 0.5f * (a + c);
         const auto scaleAround = [&](const glm::vec2 &p) {
-            return center + (p - center) * kTokenScale;
+            return center + (p - center) * kPortraitScale;
         };
 
         const glm::vec2 sa = scaleAround(a);
@@ -332,9 +334,9 @@ void CharacterBatch::CharFakeGL::drawBox(const Coordinate coord,
         pushVert(sc, {1.f, 1.f});
         pushVert(sd, {0.f, 1.f});
 
-        // Resolve the override once in TokenManager, using the display name as the key.
-        m_charTokenKeys.emplace_back(dispName);
-        m_charTokenBearForms.emplace_back(bearForm);
+        // Resolve the override once in PortraitManager, using the display name as the key.
+        m_charPortraitKeys.emplace_back(dispName);
+        m_charPortraitBearForms.emplace_back(bearForm);
     }
 
     glPopMatrix();
@@ -361,7 +363,7 @@ void CharacterBatch::CharFakeGL::drawArrow(const bool fill, const bool beacon)
 
 void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanvasTextures &textures)
 {
-    tokenManager().processPendingTextureChanges(gl);
+    portraitManager().processPendingTextureChanges(gl);
     const auto blended_noDepth
         = GLRenderState().withDepthFunction(std::nullopt).withBlend(BlendModeEnum::TRANSPARENCY);
 
@@ -381,16 +383,16 @@ void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanva
         gl.renderColoredTris(m_charTris, blended_noDepth);
     }
 
-    if (!m_charTokenQuads.empty() && !m_charTokenKeys.empty()) {
+    if (!m_charPortraitQuads.empty() && !m_charPortraitKeys.empty()) {
         size_t base = 0;
 
-        for (size_t tokenIndex = 0; tokenIndex < m_charTokenKeys.size(); ++tokenIndex) {
-            if (base + 3 >= m_charTokenQuads.size())
+        for (size_t portraitIndex = 0; portraitIndex < m_charPortraitKeys.size(); ++portraitIndex) {
+            if (base + 3 >= m_charPortraitQuads.size())
                 break;
 
-            const QString &key = m_charTokenKeys[tokenIndex];
-            const bool bearForm = m_charTokenBearForms[tokenIndex];
-            MMTextureId id = tokenManager().textureIdFor(key, bearForm);
+            const QString &key = m_charPortraitKeys[portraitIndex];
+            const bool bearForm = m_charPortraitBearForms[portraitIndex];
+            MMTextureId id = portraitManager().textureIdFor(key, bearForm);
 
             if (id == INVALID_MM_TEXTURE_ID) {
                 if (!QOpenGLContext::currentContext()) {
@@ -398,10 +400,10 @@ void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanva
                     continue;
                 }
 
-                const QPixmap px = tokenManager().getToken(key, bearForm);
+                const QPixmap px = portraitManager().getPortrait(key, bearForm);
 
                 if (!px.isNull()) {
-                    id = tokenManager().uploadNow(key, bearForm, px);
+                    id = portraitManager().uploadNow(key, bearForm, px);
                 }
             }
 
@@ -410,7 +412,7 @@ void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanva
                 continue;
             }
 
-            SharedMMTexture tex = tokenManager().textureById(id);
+            SharedMMTexture tex = portraitManager().textureById(id);
             if (!tex) {
                 base += 4;
                 continue;
@@ -418,7 +420,7 @@ void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanva
 
             gl.setTextureLookup(id, tex);
 
-            gl.renderColoredTexturedQuads(View<ColoredTexVert>{m_charTokenQuads.data() + base, 4},
+            gl.renderColoredTexturedQuads(View<ColoredTexVert>{m_charPortraitQuads.data() + base, 4},
                                           blended_noDepth.withTexture0(id));
 
             base += 4;
@@ -440,9 +442,9 @@ void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanva
         m_screenSpaceArrows.clear();
     }
 
-    m_charTokenQuads.clear();
-    m_charTokenKeys.clear();
-    m_charTokenBearForms.clear();
+    m_charPortraitQuads.clear();
+    m_charPortraitKeys.clear();
+    m_charPortraitBearForms.clear();
 }
 
 void CharacterBatch::CharFakeGL::reallyDrawPaths(OpenGL &gl)
@@ -646,11 +648,11 @@ void MapCanvas::drawGroupCharacters(CharacterBatch &batch, ServerRoomId yourServ
         const auto color = Color{character.getColor()};
         const bool fill = !drawnRoomIds.contains(id);
 
-        const bool showToken = (id != playerRoomId);
-        // Use the player's token for their room; don't stack group-member tokens there.
-        const QString tokenKey = showToken ? character.getDisplayName() : QString();
+        const bool showPortrait = (id != playerRoomId);
+        // Use the player's portrait for their room; don't stack group-member portraits there.
+        const QString portraitKey = showPortrait ? character.getDisplayName() : QString();
 
-        batch.drawCharacter(pos, color, fill, tokenKey);
+        batch.drawCharacter(pos, color, fill, portraitKey);
 
         if (srvId != INVALID_SERVER_ROOMID && srvId != yourServerId) {
             QString name = character.getLabel().isEmpty() ? character.getName().toQString()

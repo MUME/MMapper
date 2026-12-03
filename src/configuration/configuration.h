@@ -320,12 +320,12 @@ public:
         bool npcColorOverride = false;
         bool npcSortBottom = false;
         bool npcHide = false;
-        bool showTokens = false;
-        bool showMapTokens = false;
-        int tokenIconSize = 32;
-        QMap<QString, QString> tokenOverrides;
-        QMap<QString, QString> bearTokenOverrides;
-        QString defaultBearToken;
+        bool showPortraits = false;
+        bool showMapPortraits = false;
+        int portraitIconSize = 32;
+        QMap<QString, QString> portraitOverrides;
+        QMap<QString, QString> bearPortraitOverrides;
+        QString defaultBearPortrait;
 
     private:
         SUBGROUP();

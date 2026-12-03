@@ -1,5 +1,5 @@
-#ifndef TOKENMANAGER_H
-#define TOKENMANAGER_H
+#ifndef PORTRAITMANAGER_H
+#define PORTRAITMANAGER_H
 
 #include "../opengl/OpenGLTypes.h" // MMTextureId forward-declared here
 
@@ -18,25 +18,25 @@ class MMTexture; // forward
 class OpenGL;
 using SharedMMTexture = std::shared_ptr<MMTexture>; // …
 
-enum class NODISCARD TokenImportResultEnum { IMPORTED, ALREADY_EXISTS, FAILED };
+enum class NODISCARD PortraitImportResultEnum { IMPORTED, ALREADY_EXISTS, FAILED };
 
-class NODISCARD_QOBJECT TokenManager final : public QObject
+class NODISCARD_QOBJECT PortraitManager final : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit TokenManager(QObject *parent = nullptr);
-    ~TokenManager() final;
+    explicit PortraitManager(QObject *parent = nullptr);
+    ~PortraitManager() final;
 
-    QPixmap getToken(const QString &key, bool bearForm = false);
+    QPixmap getPortrait(const QString &key, bool bearForm = false);
     const QMap<QString, QString> &availableFiles() const { return m_availableFiles; }
-    TokenImportResultEnum importTokenImage(const QString &sourcePath,
-                                           bool replaceExisting,
-                                           QString &tokenName,
-                                           QString &errorMessage);
+    PortraitImportResultEnum importPortraitImage(const QString &sourcePath,
+                                                 bool replaceExisting,
+                                                 QString &portraitName,
+                                                 QString &errorMessage);
     static QString overrideFor(const QString &displayName);
     static QString bearOverrideFor(const QString &displayName);
-    MMTextureId textureIdFor(const QString &key, bool bearForm = false); // ← per-token cache
+    MMTextureId textureIdFor(const QString &key, bool bearForm = false); // ← per-portrait cache
     MMTextureId uploadNow(const QString &key, bool bearForm, const QPixmap &px);
     SharedMMTexture textureById(MMTextureId id) const;
     void invalidateTextures();
@@ -48,18 +48,18 @@ public slots:
     void slot_resourcesDirectoryChanged();
 
 signals:
-    void sig_tokensChanged();
+    void sig_portraitsChanged();
 
 private:
     void scanDirectories();
     void scheduleDirectoryScan();
     void clearOpenGLTextures(OpenGL &gl);
-    QPixmap loadToken(const QString &lookup);
+    QPixmap loadPortrait(const QString &lookup);
 
     QMap<QString, QString> m_availableFiles;
     QFileSystemWatcher m_watcher;
     QTimer m_rescanTimer;
-    mutable QMap<QString, QString> m_tokenPathCache;
+    mutable QMap<QString, QString> m_portraitPathCache;
     QPixmap m_fallbackPixmap;
 
     QHash<QString, MMTextureId> m_textureCache; // key → GL id
@@ -69,6 +69,6 @@ private:
 
 // sentinel
 extern const QString kForceFallback;
-TokenManager &tokenManager();
+PortraitManager &portraitManager();
 
 #endif

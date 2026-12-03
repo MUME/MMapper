@@ -805,22 +805,22 @@ void Configuration::GroupManagerSettings::read(const QSettings &conf)
     npcSortBottom = conf.value(KEY_GROUP_NPC_SORT_BOTTOM, false).toBool();
 
     // TODO: Replace string keys with KEY_GROUP_* constants for consistency
-    showTokens = conf.value("group/showTokens", false).toBool();
-    showMapTokens = conf.value("group/showMapTokens", false).toBool();
-    tokenIconSize = conf.value("group/tokenIconSize", 32).toInt();
+    showPortraits = conf.value("group/showPortraits", false).toBool();
+    showMapPortraits = conf.value("group/showMapPortraits", false).toBool();
+    portraitIconSize = conf.value("group/portraitIconSize", 32).toInt();
 
-    tokenOverrides.clear();
-    const QVariantMap overridesMap = conf.value("group/tokenOverrides").toMap();
+    portraitOverrides.clear();
+    const QVariantMap overridesMap = conf.value("group/portraitOverrides").toMap();
     for (auto it = overridesMap.constBegin(); it != overridesMap.constEnd(); ++it) {
-        tokenOverrides.insert(it.key(), it.value().toString());
+        portraitOverrides.insert(it.key(), it.value().toString());
     }
 
-    bearTokenOverrides.clear();
-    const QVariantMap bearOverridesMap = conf.value("group/bearTokenOverrides").toMap();
+    bearPortraitOverrides.clear();
+    const QVariantMap bearOverridesMap = conf.value("group/bearPortraitOverrides").toMap();
     for (auto it = bearOverridesMap.constBegin(); it != bearOverridesMap.constEnd(); ++it) {
-        bearTokenOverrides.insert(it.key(), it.value().toString());
+        bearPortraitOverrides.insert(it.key(), it.value().toString());
     }
-    defaultBearToken = conf.value("group/defaultBearToken").toString();
+    defaultBearPortrait = conf.value("group/defaultBearPortrait").toString();
 }
 
 void Configuration::MumeClockSettings::read(const QSettings &conf)
@@ -1019,22 +1019,23 @@ void Configuration::GroupManagerSettings::write(QSettings &conf) const
     conf.setValue(KEY_GROUP_NPC_SORT_BOTTOM, npcSortBottom);
 
     // TODO: Replace string keys with KEY_GROUP_* constants for consistency
-    conf.setValue("group/showTokens", showTokens);
-    conf.setValue("group/showMapTokens", showMapTokens);
-    conf.setValue("group/tokenIconSize", tokenIconSize);
+    conf.setValue("group/showPortraits", showPortraits);
+    conf.setValue("group/showMapPortraits", showMapPortraits);
+    conf.setValue("group/portraitIconSize", portraitIconSize);
 
     QVariantMap overridesMap;
-    for (auto it = tokenOverrides.constBegin(); it != tokenOverrides.constEnd(); ++it) {
+    for (auto it = portraitOverrides.constBegin(); it != portraitOverrides.constEnd(); ++it) {
         overridesMap.insert(it.key(), it.value());
     }
-    conf.setValue("group/tokenOverrides", overridesMap);
+    conf.setValue("group/portraitOverrides", overridesMap);
 
     QVariantMap bearOverridesMap;
-    for (auto it = bearTokenOverrides.constBegin(); it != bearTokenOverrides.constEnd(); ++it) {
+    for (auto it = bearPortraitOverrides.constBegin(); it != bearPortraitOverrides.constEnd();
+         ++it) {
         bearOverridesMap.insert(it.key(), it.value());
     }
-    conf.setValue("group/bearTokenOverrides", bearOverridesMap);
-    conf.setValue("group/defaultBearToken", defaultBearToken);
+    conf.setValue("group/bearPortraitOverrides", bearOverridesMap);
+    conf.setValue("group/defaultBearPortrait", defaultBearPortrait);
 }
 
 void Configuration::MumeClockSettings::write(QSettings &conf) const

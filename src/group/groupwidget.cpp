@@ -12,8 +12,8 @@
 #include "CGroupChar.h"
 #include "enums.h"
 #include "mmapper2group.h"
-#include "tokenmanager.h"
-#include "tokenpickerdialog.h"
+#include "portraitmanager.h"
+#include "portraitpickerdialog.h"
 
 #include <algorithm>
 #include <cmath>
@@ -147,17 +147,17 @@ void GroupDelegate::paint(QPainter *const pPainter,
     const QRect rect = option.rect;
     const QColor charColor = character->getColor();
 
-    if (column == ColumnTypeEnum::CHARACTER_TOKEN) {
+    if (column == ColumnTypeEnum::CHARACTER_PORTRAIT) {
         painter.fillRect(rect, charColor);
         if (option.state & QStyle::State_Selected) {
             QColor selectColor = option.palette.color(QPalette::Highlight);
             selectColor.setAlpha(60);
             painter.fillRect(rect, selectColor);
         }
-        const QPixmap token = tokenManager().getToken(character->getDisplayName(),
-                                                      character->isBearForm());
-        if (!token.isNull()) {
-            QIcon(token).paint(&painter, rect, Qt::AlignCenter);
+        const QPixmap portrait = portraitManager().getPortrait(character->getDisplayName(),
+                                                               character->isBearForm());
+        if (!portrait.isNull()) {
+            QIcon(portrait).paint(&painter, rect, Qt::AlignCenter);
         }
         return;
     }
@@ -306,18 +306,18 @@ QSize GroupDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIn
     if (index.data().canConvert<GroupStateData>()) {
         GroupStateData stateData = qvariant_cast<GroupStateData>(index.data());
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        const int rowHeight = std::max(getConfig().groupManager.tokenIconSize,
+        const int rowHeight = std::max(getConfig().groupManager.portraitIconSize,
                                        option.fontMetrics.height() + 4);
         size.setWidth(size.width() / 2 + stateData.getWidthForHeight(rowHeight));
         return size;
     }
 
     const auto column = static_cast<ColumnTypeEnum>(index.column());
-    if (column == ColumnTypeEnum::CHARACTER_TOKEN) {
-        const int tokenSize = getConfig().groupManager.tokenIconSize;
+    if (column == ColumnTypeEnum::CHARACTER_PORTRAIT) {
+        const int portraitSize = getConfig().groupManager.portraitIconSize;
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        size.setWidth(std::max(size.width(), tokenSize));
-        size.setHeight(std::max(size.height(), tokenSize));
+        size.setWidth(std::max(size.width(), portraitSize));
+        size.setHeight(std::max(size.height(), portraitSize));
         return size;
     }
 
@@ -411,65 +411,66 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         }
     });
 
-    m_setIcon = new QAction(QIcon(":/icons/group-set-icon.png"), tr("Set &Icon…"), this);
-    connect(m_setIcon, &QAction::triggered, this, [this]() {
+    m_setPortrait = new QAction(QIcon(":/icons/group-set-icon.png"), tr("Set &Portrait…"), this);
+    connect(m_setPortrait, &QAction::triggered, this, [this]() {
         if (!selectedCharacter) {
             return;
         }
         const QString charName = selectedCharacter->getDisplayName().trimmed();
-        const bool selectingBearToken = selectedCharacter->isYou()
-                                        && selectedCharacter->isBearForm();
-        TokenPickerDialog dialog(tokenManager().availableFiles(), this);
-        dialog.setWindowTitle(selectingBearToken ? tr("Choose bear-form token for %1").arg(charName)
-                                                 : tr("Choose token for %1").arg(charName));
+        const bool selectingBearPortrait = selectedCharacter->isYou()
+                                           && selectedCharacter->isBearForm();
+        PortraitPickerDialog dialog(portraitManager().availableFiles(), this);
+        dialog.setWindowTitle(selectingBearPortrait
+                                  ? tr("Choose bear-form portrait for %1").arg(charName)
+                                  : tr("Choose portrait for %1").arg(charName));
         if (dialog.exec() != QDialog::Accepted) {
             return;
         }
         if (dialog.useDefault()) {
-            if (selectingBearToken) {
-                setConfig().groupManager.bearTokenOverrides[charName] = kForceFallback;
+            if (selectingBearPortrait) {
+                setConfig().groupManager.bearPortraitOverrides[charName] = kForceFallback;
             } else {
-                setConfig().groupManager.tokenOverrides[charName] = kForceFallback;
+                setConfig().groupManager.portraitOverrides[charName] = kForceFallback;
             }
-        } else if (!dialog.selectedToken().isEmpty()) {
-            if (selectingBearToken) {
-                setConfig().groupManager.bearTokenOverrides[charName] = dialog.selectedToken();
+        } else if (!dialog.selectedPortrait().isEmpty()) {
+            if (selectingBearPortrait) {
+                setConfig().groupManager.bearPortraitOverrides[charName] = dialog.selectedPortrait();
                 const auto answer = QMessageBox::question(
                     this,
-                    tr("Default bear image"),
-                    tr("Use this as the default bear image for characters without their own bear image?"),
+                    tr("Default bear portrait"),
+                    tr("Use this as the default bear portrait for characters without their own bear portrait?"),
                     QMessageBox::Yes | QMessageBox::No,
                     QMessageBox::No);
                 if (answer == QMessageBox::Yes) {
-                    setConfig().groupManager.defaultBearToken = dialog.selectedToken();
+                    setConfig().groupManager.defaultBearPortrait = dialog.selectedPortrait();
                 }
             } else {
-                setConfig().groupManager.tokenOverrides[charName] = dialog.selectedToken();
+                setConfig().groupManager.portraitOverrides[charName] = dialog.selectedPortrait();
             }
         } else {
             return;
         }
         getConfig().write();
-        tokenManager().invalidateTextures();
+        portraitManager().invalidateTextures();
         slot_updateLabels();
         emit sig_characterUpdated(selectedCharacter);
     });
 
-    m_useDefaultIcon = new QAction(QIcon(":/icons/group-clear-icon.png"),
-                                   tr("&Use default icon"),
-                                   this);
-    connect(m_useDefaultIcon, &QAction::triggered, this, [this]() {
+    m_useDefaultPortrait = new QAction(QIcon(":/icons/group-clear-icon.png"),
+                                       tr("&Use default portrait"),
+                                       this);
+    connect(m_useDefaultPortrait, &QAction::triggered, this, [this]() {
         if (!selectedCharacter) {
             return;
         }
         const QString charName = selectedCharacter->getDisplayName().trimmed();
         if (selectedCharacter->isYou() && selectedCharacter->isBearForm()) {
-            setConfig().groupManager.bearTokenOverrides[charName] = kForceFallback;
+            setConfig().groupManager.bearPortraitOverrides[charName] = kForceFallback;
         } else {
-            setConfig().groupManager.tokenOverrides[charName] = kForceFallback;
+            setConfig().groupManager.portraitOverrides[charName] = kForceFallback;
         }
         getConfig().write();
-        tokenManager().invalidateTextures();
+        portraitManager().invalidateTextures();
         slot_updateLabels();
         emit sig_characterUpdated(selectedCharacter);
     });
@@ -498,11 +499,12 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
             contextMenu->setAttribute(Qt::WA_DeleteOnClose);
             contextMenu->addAction(m_center);
             contextMenu->addAction(m_recolor);
-            contextMenu->addAction(m_setIcon);
-            m_useDefaultIcon->setText(selectedCharacter->isYou() && selectedCharacter->isBearForm()
-                                          ? tr("Use default bear icon")
-                                          : tr("Use default icon"));
-            contextMenu->addAction(m_useDefaultIcon);
+            contextMenu->addAction(m_setPortrait);
+            m_useDefaultPortrait->setText(selectedCharacter->isYou()
+                                                  && selectedCharacter->isBearForm()
+                                              ? tr("Use default bear portrait")
+                                              : tr("Use default portrait"));
+            contextMenu->addAction(m_useDefaultPortrait);
             contextMenu->popup(QCursor::pos());
         }
     });
@@ -520,7 +522,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
     connect(m_model, &GroupModel::sig_anyManaChanged, this, &GroupWidget::updateColumnVisibility);
 
     updateColumnVisibility();
-    updateTokenSizing();
+    updatePortraitSizing();
     updatePulseTimer();
 }
 
@@ -543,19 +545,19 @@ void GroupWidget::updateColumnVisibility()
     // Hide unnecessary columns like mana if everyone is a zorc/troll
     m_table->setColumnHidden(static_cast<int>(ColumnTypeEnum::MANA), !deref(m_model).getAnyMana());
 
-    const bool hide_tokens = !getConfig().groupManager.showTokens;
-    m_table->setColumnHidden(static_cast<int>(ColumnTypeEnum::CHARACTER_TOKEN), hide_tokens);
+    const bool hide_portraits = !getConfig().groupManager.showPortraits;
+    m_table->setColumnHidden(static_cast<int>(ColumnTypeEnum::CHARACTER_PORTRAIT), hide_portraits);
     m_table->viewport()->update();
 }
 
-void GroupWidget::updateTokenSizing()
+void GroupWidget::updatePortraitSizing()
 {
-    const int iconSize = getConfig().groupManager.tokenIconSize;
+    const int iconSize = getConfig().groupManager.portraitIconSize;
     m_table->setIconSize(QSize(iconSize, iconSize));
     m_table->verticalHeader()->setDefaultSectionSize(
         std::max(iconSize, m_table->fontMetrics().height() + 4));
     m_table->resizeRowsToContents();
-    m_table->resizeColumnToContents(static_cast<int>(ColumnTypeEnum::CHARACTER_TOKEN));
+    m_table->resizeColumnToContents(static_cast<int>(ColumnTypeEnum::CHARACTER_PORTRAIT));
     m_table->resizeColumnToContents(static_cast<int>(ColumnTypeEnum::STATE));
     m_table->viewport()->update();
 }
@@ -563,10 +565,10 @@ void GroupWidget::updateTokenSizing()
 void GroupWidget::slot_groupSettingsChanged()
 {
     updateColumnVisibility();
-    updateTokenSizing();
+    updatePortraitSizing();
 }
 
-void GroupWidget::slot_tokensChanged()
+void GroupWidget::slot_portraitsChanged()
 {
     m_table->viewport()->update();
 }
@@ -609,7 +611,7 @@ void GroupWidget::slot_onCharacterAdded(SharedGroupChar character)
 {
     assert(character);
     deref(m_model).insertCharacter(character);
-    updateTokenSizing();
+    updatePortraitSizing();
     updatePulseTimer();
 }
 
@@ -630,7 +632,7 @@ void GroupWidget::slot_onCharacterUpdated(SharedGroupChar character)
 void GroupWidget::slot_onGroupReset(const GroupVector &newCharacterList)
 {
     deref(m_model).setCharacters(newCharacterList);
-    updateTokenSizing();
+    updatePortraitSizing();
     updatePulseTimer();
 }
 

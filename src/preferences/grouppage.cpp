@@ -38,27 +38,31 @@ GroupPage::GroupPage(QWidget *const parent)
         emit sig_groupSettingsChanged();
     });
 
-    connect(ui->showTokensCheckBox, &QCheckBox::stateChanged, this, [this](int checked) {
-        setConfig().groupManager.showTokens = checked;
+    connect(ui->showPortraitsCheckBox, &QCheckBox::stateChanged, this, [this](int checked) {
+        setConfig().groupManager.showPortraits = checked;
         emit sig_groupSettingsChanged();
     });
 
-    connect(ui->showMapTokensCheckBox, &QCheckBox::stateChanged, this, [this](int checked) {
-        setConfig().groupManager.showMapTokens = checked;
+    connect(ui->showMapPortraitsCheckBox, &QCheckBox::stateChanged, this, [this](int checked) {
+        setConfig().groupManager.showMapPortraits = checked;
         emit sig_groupSettingsChanged();
     });
 
-    const QString tokenSizeText = QString::number(getConfig().groupManager.tokenIconSize) + " px";
-    const int tokenSizeIndex = ui->tokenSizeComboBox->findText(tokenSizeText);
-    if (tokenSizeIndex >= 0) {
-        ui->tokenSizeComboBox->setCurrentIndex(tokenSizeIndex);
+    const QString portraitSizeText = QString::number(getConfig().groupManager.portraitIconSize)
+                                     + " px";
+    const int portraitSizeIndex = ui->portraitSizeComboBox->findText(portraitSizeText);
+    if (portraitSizeIndex >= 0) {
+        ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);
     }
 
-    connect(ui->tokenSizeComboBox, &QComboBox::currentTextChanged, this, [this](const QString &txt) {
-        const int value = txt.section(' ', 0, 0).toInt();
-        setConfig().groupManager.tokenIconSize = value;
-        emit sig_groupSettingsChanged();
-    });
+    connect(ui->portraitSizeComboBox,
+            &QComboBox::currentTextChanged,
+            this,
+            [this](const QString &txt) {
+                const int value = txt.section(' ', 0, 0).toInt();
+                setConfig().groupManager.portraitIconSize = value;
+                emit sig_groupSettingsChanged();
+            });
 
     slot_loadConfig();
 }
@@ -85,12 +89,12 @@ void GroupPage::slot_loadConfig()
     ui->npcSortBottomCheckbox->setChecked(settings.npcSortBottom);
     ui->npcHideCheckbox->setChecked(settings.npcHide);
 
-    ui->showTokensCheckBox->setChecked(settings.showTokens);
-    ui->showMapTokensCheckBox->setChecked(settings.showMapTokens);
-    const QString tokenSizeText = QString::number(settings.tokenIconSize) + " px";
-    const int tokenSizeIndex = ui->tokenSizeComboBox->findText(tokenSizeText);
-    if (tokenSizeIndex >= 0) {
-        ui->tokenSizeComboBox->setCurrentIndex(tokenSizeIndex);
+    ui->showPortraitsCheckBox->setChecked(settings.showPortraits);
+    ui->showMapPortraitsCheckBox->setChecked(settings.showMapPortraits);
+    const QString portraitSizeText = QString::number(settings.portraitIconSize) + " px";
+    const int portraitSizeIndex = ui->portraitSizeComboBox->findText(portraitSizeText);
+    if (portraitSizeIndex >= 0) {
+        ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);
     }
 }
 

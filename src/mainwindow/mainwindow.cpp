@@ -24,7 +24,7 @@
 #include "../global/Version.h"
 #include "../global/window_utils.h"
 #include "../group/groupwidget.h"
-#include "../group/tokenmanager.h"
+#include "../group/portraitmanager.h"
 #include "../logger/autologger.h"
 #include "../media/AudioManager.h"
 #include "../media/DescriptionWidget.h"
@@ -204,11 +204,11 @@ MainWindow::MainWindow()
         connect(w, &GroupWidget::sig_characterUpdated, canvas, [canvas](SharedGroupChar) {
             canvas->slot_requestUpdate();
         });
-        connect(&tokenManager(),
-                &TokenManager::sig_tokensChanged,
+        connect(&portraitManager(),
+                &PortraitManager::sig_portraitsChanged,
                 w,
-                &GroupWidget::slot_tokensChanged);
-        connect(&tokenManager(), &TokenManager::sig_tokensChanged, canvas, [canvas]() {
+                &GroupWidget::slot_portraitsChanged);
+        connect(&portraitManager(), &PortraitManager::sig_portraitsChanged, canvas, [canvas]() {
             canvas->slot_requestUpdate();
         });
 
@@ -1758,8 +1758,8 @@ void MainWindow::slot_onPreferences()
                 &GroupWidget::slot_groupSettingsChanged);
         connect(configDialog,
                 &ConfigDialog::sig_resourcesDirectoryChanged,
-                &tokenManager(),
-                &TokenManager::slot_resourcesDirectoryChanged);
+                &portraitManager(),
+                &PortraitManager::slot_resourcesDirectoryChanged);
         connect(configDialog, &QDialog::finished, this, [this](MAYBE_UNUSED int result) {
             m_configDialog.reset();
         });

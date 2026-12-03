@@ -60,7 +60,7 @@ public:
 Q_DECLARE_METATYPE(GroupStateData)
 
 #define XFOREACH_COLUMNTYPE(X) \
-    X(CHARACTER_TOKEN, character_token, CharacterToken, "Token") \
+    X(CHARACTER_PORTRAIT, character_portrait, CharacterPortrait, "Portrait") \
     X(NAME, name, Name, "Name") \
     X(HP, hp, Hp, "HP") \
     X(MANA, mana, Mana, "Mana") \

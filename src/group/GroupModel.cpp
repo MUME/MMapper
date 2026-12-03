@@ -409,7 +409,7 @@ QVariant GroupModel::dataForCharacter(const SharedGroupChar &pCharacter,
     switch (role) {
     case Qt::DisplayRole:
         switch (column) {
-        case ColumnTypeEnum::CHARACTER_TOKEN:
+        case ColumnTypeEnum::CHARACTER_PORTRAIT:
             return QString();
         case ColumnTypeEnum::NAME:
             if (character.getLabel().isEmpty()
@@ -482,7 +482,7 @@ QVariant GroupModel::dataForCharacter(const SharedGroupChar &pCharacter,
             }
             return prettyName;
         }
-        case ColumnTypeEnum::CHARACTER_TOKEN:
+        case ColumnTypeEnum::CHARACTER_PORTRAIT:
         case ColumnTypeEnum::NAME:
             break;
         case ColumnTypeEnum::ROOM_NAME:

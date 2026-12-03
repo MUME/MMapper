@@ -15,19 +15,19 @@
       <item row="5" column="1">
        <widget class="QLabel" name="label_3">
         <property name="text">
-         <string>Show tokens on map</string>
+         <string>Show portraits on map</string>
         </property>
        </widget>
       </item>
       <item row="4" column="1" colspan="2">
        <widget class="QLabel" name="label">
         <property name="text">
-         <string>Show tokens in group manager</string>
+         <string>Show portraits in group manager</string>
         </property>
        </widget>
       </item>
       <item row="4" column="0">
-       <widget class="QCheckBox" name="showTokensCheckBox">
+       <widget class="QCheckBox" name="showPortraitsCheckBox">
         <property name="text">
          <string/>
         </property>
@@ -84,7 +84,7 @@
        </spacer>
       </item>
       <item row="5" column="0">
-       <widget class="QCheckBox" name="showMapTokensCheckBox">
+       <widget class="QCheckBox" name="showMapPortraitsCheckBox">
         <property name="text">
          <string/>
         </property>
@@ -100,12 +100,12 @@
       <item row="7" column="1">
        <widget class="QLabel" name="label_6">
         <property name="text">
-         <string>Token size</string>
+         <string>Portrait size</string>
         </property>
        </widget>
       </item>
       <item row="7" column="2">
-       <widget class="QComboBox" name="tokenSizeComboBox">
+       <widget class="QComboBox" name="portraitSizeComboBox">
         <property name="maxCount">
          <number>64</number>
         </property>

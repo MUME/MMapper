@@ -103,9 +103,9 @@ private:
         MatrixStack m_stack;
         std::vector<ColorVert> m_charTris;
         std::vector<ColorVert> m_charBeaconQuads;
-        std::vector<ColoredTexVert> m_charTokenQuads;
-        std::vector<QString> m_charTokenKeys;
-        std::vector<bool> m_charTokenBearForms;
+        std::vector<ColoredTexVert> m_charPortraitQuads;
+        std::vector<QString> m_charPortraitKeys;
+        std::vector<bool> m_charPortraitBearForms;
         std::vector<ColorVert> m_charLines;
         std::vector<ColoredTexVert> m_charRoomQuads;
         std::vector<ColorVert> m_pathPoints;

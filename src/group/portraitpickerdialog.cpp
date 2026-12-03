@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include "tokenpickerdialog.h"
+#include "portraitpickerdialog.h"
 
-#include "tokenmanager.h"
+#include "portraitmanager.h"
 
 #include <QAbstractItemView>
 #include <QFileDialog>
@@ -23,32 +23,33 @@
 #include <QStringList>
 #include <QVBoxLayout>
 
-TokenPickerDialog::~TokenPickerDialog() = default;
+PortraitPickerDialog::~PortraitPickerDialog() = default;
 
-TokenPickerDialog::TokenPickerDialog(const QMap<QString, QString> &availableFiles, QWidget *parent)
+PortraitPickerDialog::PortraitPickerDialog(const QMap<QString, QString> &availableFiles,
+                                           QWidget *parent)
     : QDialog(parent)
 {
-    setWindowTitle(tr("Choose Character Token"));
+    setWindowTitle(tr("Choose Character Portrait"));
     resize(1040, 700);
 
     auto *layout = new QVBoxLayout(this);
     m_filter = new QLineEdit(this);
-    m_filter->setPlaceholderText(tr("Filter tokens…"));
+    m_filter->setPlaceholderText(tr("Filter portraits…"));
     m_filter->setClearButtonEnabled(true);
     layout->addWidget(m_filter);
 
     auto *contentLayout = new QHBoxLayout;
-    m_tokenList = new QListWidget(this);
-    m_tokenList->setViewMode(QListView::IconMode);
-    m_tokenList->setFlow(QListView::LeftToRight);
-    m_tokenList->setWrapping(true);
-    m_tokenList->setResizeMode(QListView::Adjust);
-    m_tokenList->setMovement(QListView::Static);
-    m_tokenList->setSelectionMode(QAbstractItemView::SingleSelection);
-    m_tokenList->setIconSize(QSize(96, 96));
-    m_tokenList->setGridSize(QSize(128, 140));
-    m_tokenList->setWordWrap(true);
-    contentLayout->addWidget(m_tokenList, 1);
+    m_portraitList = new QListWidget(this);
+    m_portraitList->setViewMode(QListView::IconMode);
+    m_portraitList->setFlow(QListView::LeftToRight);
+    m_portraitList->setWrapping(true);
+    m_portraitList->setResizeMode(QListView::Adjust);
+    m_portraitList->setMovement(QListView::Static);
+    m_portraitList->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_portraitList->setIconSize(QSize(96, 96));
+    m_portraitList->setGridSize(QSize(128, 140));
+    m_portraitList->setWordWrap(true);
+    contentLayout->addWidget(m_portraitList, 1);
 
     auto *previewLayout = new QVBoxLayout;
     m_preview = new QLabel(this);
@@ -83,24 +84,24 @@ TokenPickerDialog::TokenPickerDialog(const QMap<QString, QString> &availableFile
     layout->addLayout(bottomLayout);
 
     connect(m_filter, &QLineEdit::textChanged, this, [this](const QString &text) {
-        for (int i = 0; i < m_tokenList->count(); ++i) {
-            auto *item = m_tokenList->item(i);
+        for (int i = 0; i < m_portraitList->count(); ++i) {
+            auto *item = m_portraitList->item(i);
             const bool hidden = !item->text().contains(text, Qt::CaseInsensitive);
             item->setHidden(hidden);
             if (hidden && item->isSelected()) {
-                m_tokenList->clearSelection();
+                m_portraitList->clearSelection();
             }
         }
     });
-    connect(m_tokenList,
+    connect(m_portraitList,
             &QListWidget::itemSelectionChanged,
             this,
-            &TokenPickerDialog::updatePreview);
+            &PortraitPickerDialog::updatePreview);
     connect(cancelButton, &QPushButton::clicked, this, &QDialog::reject);
     connect(selectButton, &QPushButton::clicked, this, [this]() {
-        const auto selectedItems = m_tokenList->selectedItems();
+        const auto selectedItems = m_portraitList->selectedItems();
         if (!selectedItems.isEmpty()) {
-            m_selectedToken = selectedItems.first()->data(Qt::UserRole).toString();
+            m_selectedPortrait = selectedItems.first()->data(Qt::UserRole).toString();
             accept();
         }
     });
@@ -120,7 +121,7 @@ TokenPickerDialog::TokenPickerDialog(const QMap<QString, QString> &availableFile
                                        ? tr("Image files (*)")
                                        : tr("Image files (%1)").arg(patterns.join(QLatin1Char(' ')));
         const QString sourcePath = QFileDialog::getOpenFileName(this,
-                                                                tr("Import New Token Image"),
+                                                                tr("Import New Portrait Image"),
                                                                 QString(),
                                                                 fileFilter);
         if (sourcePath.isEmpty()) {
@@ -150,7 +151,7 @@ TokenPickerDialog::TokenPickerDialog(const QMap<QString, QString> &availableFile
 
         if (imageSize.width() != imageSize.height()) {
             const QString message
-                = tr("This image is %1 × %2 pixels. Map tokens are displayed in a square, so "
+                = tr("This image is %1 × %2 pixels. Map portraits are displayed in a square, so "
                      "the image may appear stretched. Import it anyway?")
                       .arg(imageSize.width())
                       .arg(imageSize.height());
@@ -164,87 +165,87 @@ TokenPickerDialog::TokenPickerDialog(const QMap<QString, QString> &availableFile
             }
         }
 
-        QString tokenName;
+        QString portraitName;
         QString errorMessage;
-        auto &manager = tokenManager();
-        auto result = manager.importTokenImage(sourcePath, false, tokenName, errorMessage);
-        if (result == TokenImportResultEnum::ALREADY_EXISTS) {
+        auto &manager = portraitManager();
+        auto result = manager.importPortraitImage(sourcePath, false, portraitName, errorMessage);
+        if (result == PortraitImportResultEnum::ALREADY_EXISTS) {
             const QString message
-                = tr("An image named %1 already exists in your tokens folder. Replace it?\n\n"
-                     "Characters using this token will immediately display the updated image.")
+                = tr("An image named %1 already exists in your portraits folder. Replace it?\n\n"
+                     "Characters using this portrait will immediately display the updated image.")
                       .arg(QFileInfo(sourcePath).fileName());
             const auto answer = QMessageBox::question(this,
-                                                      tr("Replace Token Image?"),
+                                                      tr("Replace Portrait Image?"),
                                                       message,
                                                       QMessageBox::Yes | QMessageBox::No,
                                                       QMessageBox::No);
             if (answer != QMessageBox::Yes) {
                 return;
             }
-            result = manager.importTokenImage(sourcePath, true, tokenName, errorMessage);
+            result = manager.importPortraitImage(sourcePath, true, portraitName, errorMessage);
         }
-        if (result == TokenImportResultEnum::FAILED) {
+        if (result == PortraitImportResultEnum::FAILED) {
             QMessageBox::warning(this, tr("Image Import Failed"), errorMessage);
             return;
         }
 
         m_filter->clear();
-        m_tokenToSelectAfterImport = tokenName;
+        m_portraitToSelectAfterImport = portraitName;
     });
 
-    connect(&tokenManager(), &TokenManager::sig_tokensChanged, this, [this]() {
-        populateTokens(tokenManager().availableFiles(), m_tokenToSelectAfterImport);
-        m_tokenToSelectAfterImport.clear();
+    connect(&portraitManager(), &PortraitManager::sig_portraitsChanged, this, [this]() {
+        populatePortraits(portraitManager().availableFiles(), m_portraitToSelectAfterImport);
+        m_portraitToSelectAfterImport.clear();
     });
 
-    populateTokens(availableFiles);
+    populatePortraits(availableFiles);
 }
 
-void TokenPickerDialog::populateTokens(const QMap<QString, QString> &availableFiles,
-                                       const QString &selectToken)
+void PortraitPickerDialog::populatePortraits(const QMap<QString, QString> &availableFiles,
+                                             const QString &selectPortrait)
 {
-    m_tokenList->clear();
+    m_portraitList->clear();
     QListWidgetItem *itemToSelect = nullptr;
     for (auto it = availableFiles.cbegin(); it != availableFiles.cend(); ++it) {
         const QFileInfo info(it.value());
         auto *item = new QListWidgetItem(QIcon(it.value()), info.fileName());
         item->setData(Qt::UserRole, info.completeBaseName());
         item->setTextAlignment(Qt::AlignHCenter);
-        m_tokenList->addItem(item);
-        if (info.completeBaseName() == selectToken) {
+        m_portraitList->addItem(item);
+        if (info.completeBaseName() == selectPortrait) {
             itemToSelect = item;
         }
     }
 
     if (itemToSelect != nullptr) {
-        m_tokenList->setCurrentItem(itemToSelect);
+        m_portraitList->setCurrentItem(itemToSelect);
         itemToSelect->setSelected(true);
-        m_tokenList->scrollToItem(itemToSelect);
-    } else if (m_tokenList->count() == 0) {
-        m_selectedName->setText(tr("No token images found."));
+        m_portraitList->scrollToItem(itemToSelect);
+    } else if (m_portraitList->count() == 0) {
+        m_selectedName->setText(tr("No portrait images found."));
     } else {
         updatePreview();
     }
 }
 
-void TokenPickerDialog::updatePreview()
+void PortraitPickerDialog::updatePreview()
 {
-    const auto selectedItems = m_tokenList->selectedItems();
+    const auto selectedItems = m_portraitList->selectedItems();
     const bool hasSelection = !selectedItems.isEmpty();
     m_selectButton->setEnabled(hasSelection);
     if (!hasSelection) {
         m_preview->clear();
         m_selectedName->clear();
-        m_selectedToken.clear();
+        m_selectedPortrait.clear();
         return;
     }
 
     const auto *item = selectedItems.first();
     const QString fileName = item->text();
-    const QString tokenName = item->data(Qt::UserRole).toString();
+    const QString portraitName = item->data(Qt::UserRole).toString();
     const QPixmap pixmap = item->icon().pixmap(m_preview->size());
     m_preview->setPixmap(
         pixmap.scaled(m_preview->size(), Qt::KeepAspectRatio, Qt::SmoothTransformation));
     m_selectedName->setText(fileName);
-    m_selectedToken = tokenName;
+    m_selectedPortrait = portraitName;
 }
