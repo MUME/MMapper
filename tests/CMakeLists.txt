@@ -429,9 +429,10 @@ set_target_properties(
 add_test(NAME TestRoomManager COMMAND TestRoomManager)
 
 # PortraitConfig
-add_executable(TestPortraitConfig TestPortraitConfig.cpp TestPortraitConfig.h)
+add_executable(TestPortraitConfig TestPortraitConfig.cpp TestPortraitConfig.h
+        ../src/group/PortraitAtlas.cpp ../src/group/PortraitAtlas.h)
 add_dependencies(TestPortraitConfig mm_test mm_global mm_map)
-target_link_libraries(TestPortraitConfig mm_map mm_test mm_global Qt6::Test Qt6::Network coverage_config)
+target_link_libraries(TestPortraitConfig mm_map mm_test mm_global Qt6::Test Qt6::Gui Qt6::Network coverage_config)
 set_target_properties(
         TestPortraitConfig PROPERTIES
         CXX_STANDARD 20

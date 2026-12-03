@@ -26,7 +26,6 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/norm.hpp>
 
-#include <QOpenGLContext>
 #include <QtCore>
 
 static constexpr float CHAR_ARROW_LINE_WIDTH = 2.f;
@@ -51,8 +50,10 @@ bool CharacterBatch::isVisible(const Coordinate c, float margin) const
     return m_mapScreen.isRoomVisible(c, margin);
 }
 
-void CharacterBatch::drawCharacter(
-    const Coordinate c, const Color color, bool fill, const QString &dispName, const bool bearForm)
+void CharacterBatch::drawCharacter(const Coordinate c,
+                                   const Color color,
+                                   bool fill,
+                                   const std::optional<uint32_t> portraitSlot)
 {
     const Configuration::CanvasSettings &settings = getConfig().canvas;
 
@@ -103,7 +104,7 @@ void CharacterBatch::drawCharacter(
     }
 
     const bool beacon = visible && !differentLayer && wantBeacons;
-    gl.drawBox(c, fill, beacon, isFar, dispName, bearForm);
+    gl.drawBox(c, fill, beacon, isFar, portraitSlot);
 }
 
 void CharacterBatch::CharFakeGL::drawPathSegment(const glm::vec3 p1,
@@ -239,8 +240,7 @@ void CharacterBatch::CharFakeGL::drawBox(const Coordinate coord,
                                          bool fill,
                                          bool beacon,
                                          const bool isFar,
-                                         const QString &dispName,
-                                         const bool bearForm)
+                                         const std::optional<uint32_t> portraitSlot)
 {
     const bool dontFillRotatedQuads = true;
     const bool shrinkRotatedQuads = false; // REVISIT: make this a user option?
@@ -305,11 +305,13 @@ void CharacterBatch::CharFakeGL::drawBox(const Coordinate coord,
         }
     }
 
-    if (!dispName.isEmpty() && getConfig().groupManager.showMapPortraits && numAlreadyInRoom == 0) {
+    if (portraitSlot && numAlreadyInRoom == 0) {
         const Color portraitColor{1.f, 1.f, 1.f, 1.f};
         const auto &mtx = m_stack.top().modelView;
+        const auto layer = static_cast<float>(*portraitSlot);
 
-        auto pushVert = [this, &portraitColor, &mtx](const glm::vec2 &roomPos, const glm::vec2 &uv) {
+        auto pushVert = [this, &portraitColor, &mtx, layer](const glm::vec2 &roomPos,
+                                                            const glm::vec2 &uv) {
             const auto tmp = mtx * glm::vec4(roomPos, 0.f, 1.f);
             m_charPortraitQuads.emplace_back(portraitColor,
                                              glm::vec3{uv, 0.f},
@@ -333,10 +335,6 @@ void CharacterBatch::CharFakeGL::drawBox(const Coordinate coord,
         pushVert(sb, {1.f, 0.f});
         pushVert(sc, {1.f, 1.f});
         pushVert(sd, {0.f, 1.f});
-
-        // Resolve the override once in PortraitManager, using the display name as the key.
-        m_charPortraitKeys.emplace_back(dispName);
-        m_charPortraitBearForms.emplace_back(bearForm);
     }
 
     glPopMatrix();
@@ -361,9 +359,10 @@ void CharacterBatch::CharFakeGL::drawArrow(const bool fill, const bool beacon)
     drawQuadCommon(a, b, c, d, options);
 }
 
-void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanvasTextures &textures)
+void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl,
+                                                      const MapCanvasTextures &textures,
+                                                      const MMTextureId portraitTexture)
 {
-    portraitManager().processPendingTextureChanges(gl);
     const auto blended_noDepth
         = GLRenderState().withDepthFunction(std::nullopt).withBlend(BlendModeEnum::TRANSPARENCY);
 
@@ -383,48 +382,10 @@ void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanva
         gl.renderColoredTris(m_charTris, blended_noDepth);
     }
 
-    if (!m_charPortraitQuads.empty() && !m_charPortraitKeys.empty()) {
-        size_t base = 0;
-
-        for (size_t portraitIndex = 0; portraitIndex < m_charPortraitKeys.size(); ++portraitIndex) {
-            if (base + 3 >= m_charPortraitQuads.size())
-                break;
-
-            const QString &key = m_charPortraitKeys[portraitIndex];
-            const bool bearForm = m_charPortraitBearForms[portraitIndex];
-            MMTextureId id = portraitManager().textureIdFor(key, bearForm);
-
-            if (id == INVALID_MM_TEXTURE_ID) {
-                if (!QOpenGLContext::currentContext()) {
-                    base += 4;
-                    continue;
-                }
-
-                const QPixmap px = portraitManager().getPortrait(key, bearForm);
-
-                if (!px.isNull()) {
-                    id = portraitManager().uploadNow(key, bearForm, px);
-                }
-            }
-
-            if (id == INVALID_MM_TEXTURE_ID) {
-                base += 4;
-                continue;
-            }
-
-            SharedMMTexture tex = portraitManager().textureById(id);
-            if (!tex) {
-                base += 4;
-                continue;
-            }
-
-            gl.setTextureLookup(id, tex);
-
-            gl.renderColoredTexturedQuads(View<ColoredTexVert>{m_charPortraitQuads.data() + base, 4},
-                                          blended_noDepth.withTexture0(id));
-
-            base += 4;
-        }
+    if (!m_charPortraitQuads.empty()) {
+        // every portrait is a layer of one texture, so they all go out in one call
+        gl.renderColoredTexturedQuads(m_charPortraitQuads,
+                                      blended_noDepth.withTexture0(portraitTexture));
     }
 
     if (!m_charLines.empty()) {
@@ -443,8 +404,6 @@ void CharacterBatch::CharFakeGL::reallyDrawCharacters(OpenGL &gl, const MapCanva
     }
 
     m_charPortraitQuads.clear();
-    m_charPortraitKeys.clear();
-    m_charPortraitBearForms.clear();
 }
 
 void CharacterBatch::CharFakeGL::reallyDrawPaths(OpenGL &gl)
@@ -576,12 +535,12 @@ void MapCanvas::paintCharacters()
 
                 // paint char current position
                 const Color color{getConfig().groupManager.color};
-                characterBatch.drawCharacter(pos,
-                                             color,
-                                             true,
-                                             playerChar ? playerChar->getName().toQString()
-                                                        : QString(),
-                                             playerChar && playerChar->isBearForm());
+                std::optional<uint32_t> slot;
+                if (playerChar) {
+                    slot = m_portraitManager.getSlot(playerChar->getName().toQString(),
+                                                     playerChar->isBearForm());
+                }
+                characterBatch.drawCharacter(pos, color, true, slot);
                 // paint prespam
                 const auto prespam = m_data.getPath(id, m_prespammedPath.getQueue());
                 characterBatch.drawPreSpammedPath(pos, prespam, color);
@@ -595,7 +554,9 @@ void MapCanvas::paintCharacters()
         drawGroupCharacters(characterBatch, INVALID_SERVER_ROOMID);
     });
 
-    characterBatch.reallyDraw(getOpenGL(), m_textures, getGLFont());
+    // after the batch has asked for every slot it needs, so new portraits are uploaded now
+    m_glPortraits.sync(m_portraitManager.getAtlas());
+    characterBatch.reallyDraw(getOpenGL(), m_textures, getGLFont(), m_glPortraits.getId());
 }
 
 void MapCanvas::drawGroupCharacters(CharacterBatch &batch, ServerRoomId yourServerId)
@@ -645,9 +606,13 @@ void MapCanvas::drawGroupCharacters(CharacterBatch &batch, ServerRoomId yourServ
 
         const bool showPortrait = showPortraits && (id != playerRoomId);
         // Use the player's portrait for their room; don't stack group-member portraits there.
-        const QString portraitKey = showPortrait ? character.getName().toQString() : QString();
+        std::optional<uint32_t> slot;
+        if (showPortrait) {
+            slot = m_portraitManager.getSlot(character.getName().toQString(),
+                                             character.isBearForm());
+        }
 
-        batch.drawCharacter(pos, color, fill, portraitKey);
+        batch.drawCharacter(pos, color, fill, slot);
 
         if (srvId != INVALID_SERVER_ROOMID && srvId != yourServerId) {
             QString name = character.getLabel().isEmpty() ? character.getName().toQString()

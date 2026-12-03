@@ -16,6 +16,7 @@
 class QAction;
 class MapData;
 class Mmapper2Group;
+class PortraitManager;
 class QObject;
 class QTableView;
 class QTimer;
@@ -24,8 +25,11 @@ class NODISCARD_QOBJECT GroupDelegate final : public QStyledItemDelegate
 {
     Q_OBJECT
 
+private:
+    PortraitManager &m_portraits;
+
 public:
-    explicit GroupDelegate(QObject *parent);
+    explicit GroupDelegate(PortraitManager &portraits, QObject *parent);
     ~GroupDelegate() final;
 
     void paint(QPainter *painter,
@@ -42,6 +46,7 @@ class NODISCARD_QOBJECT GroupWidget final : public QWidget
 private:
     QTableView *m_table = nullptr;
     Mmapper2Group *m_group = nullptr;
+    PortraitManager *m_portraits = nullptr;
     MapData *m_map = nullptr;
     GroupProxyModel *m_proxyModel = nullptr;
     GroupModel *m_model = nullptr;
@@ -59,7 +64,10 @@ private:
     SharedGroupChar selectedCharacter;
 
 public:
-    explicit GroupWidget(Mmapper2Group *group, MapData *md, QWidget *parent);
+    explicit GroupWidget(Mmapper2Group *group,
+                         PortraitManager *portraits,
+                         MapData *md,
+                         QWidget *parent);
     ~GroupWidget() final;
 
 protected:

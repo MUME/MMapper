@@ -53,10 +53,11 @@ void askYesNo(QWidget *parent,
 
 PortraitPickerDialog::~PortraitPickerDialog() = default;
 
-PortraitPickerDialog::PortraitPickerDialog(const QMap<QString, QString> &availableFiles,
+PortraitPickerDialog::PortraitPickerDialog(PortraitManager &portraits,
                                            const bool bearMode,
                                            QWidget *parent)
     : QDialog(parent)
+    , m_portraits{portraits}
 {
     setWindowTitle(tr("Choose Character Portrait"));
     resize(1040, 700);
@@ -149,12 +150,12 @@ PortraitPickerDialog::PortraitPickerDialog(const QMap<QString, QString> &availab
     importButton->setVisible(CURRENT_PLATFORM != PlatformEnum::Wasm);
     connect(importButton, &QPushButton::clicked, this, &PortraitPickerDialog::startImport);
 
-    connect(&portraitManager(), &PortraitManager::sig_portraitsChanged, this, [this]() {
-        populatePortraits(portraitManager().availableFiles(), m_portraitToSelectAfterImport);
+    connect(&m_portraits, &PortraitManager::sig_portraitsChanged, this, [this]() {
+        populatePortraits(m_portraits.availableFiles(), m_portraitToSelectAfterImport);
         m_portraitToSelectAfterImport.clear();
     });
 
-    populatePortraits(availableFiles);
+    populatePortraits(m_portraits.availableFiles());
 }
 
 void PortraitPickerDialog::startImport()
@@ -215,10 +216,10 @@ void PortraitPickerDialog::importFileConfirmed(const QString &sourcePath, const 
 {
     QString portraitName;
     QString errorMessage;
-    const auto result = portraitManager().importPortraitImage(sourcePath,
-                                                              replaceExisting,
-                                                              portraitName,
-                                                              errorMessage);
+    const auto result = m_portraits.importPortraitImage(sourcePath,
+                                                        replaceExisting,
+                                                        portraitName,
+                                                        errorMessage);
     switch (result) {
     case PortraitImportResultEnum::ALREADY_EXISTS:
         askYesNo(this,
@@ -239,14 +240,13 @@ void PortraitPickerDialog::importFileConfirmed(const QString &sourcePath, const 
     m_portraitToSelectAfterImport = portraitName;
 }
 
-void PortraitPickerDialog::showPicker(QWidget *const parent,
+void PortraitPickerDialog::showPicker(PortraitManager &portraits,
+                                      QWidget *const parent,
                                       const QString &title,
                                       const bool bearMode,
                                       std::function<void(const PortraitPickerResult &)> callback)
 {
-    auto *const dialog = new PortraitPickerDialog(portraitManager().availableFiles(),
-                                                  bearMode,
-                                                  parent);
+    auto *const dialog = new PortraitPickerDialog(portraits, bearMode, parent);
     dialog->setWindowTitle(title);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &QDialog::accepted, dialog, [dialog, cb = std::move(callback)]() {

@@ -19,4 +19,7 @@ private Q_SLOTS:
     static void groupConfigRoundTripTest();
     static void resolverTest();
     static void urlTest();
+    static void atlasSlotsTest();
+    static void atlasUploadTest();
+    static void atlasLimitsTest();
 };

@@ -33,6 +33,7 @@ class GameObserver;
 class InfomarkSelection;
 class MapData;
 class Mmapper2Group;
+class PortraitManager;
 class PrespammedPath;
 class QMouseEvent;
 class QNativeGestureEvent;
@@ -54,6 +55,7 @@ public:
                              GameObserver &observer,
                              PrespammedPath &prespammedPath,
                              Mmapper2Group &groupManager,
+                             PortraitManager &portraitManager,
                              QWindow *parent = nullptr);
     ~MapCanvasWindow() final;
 

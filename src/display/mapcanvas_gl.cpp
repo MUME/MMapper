@@ -132,7 +132,7 @@ void MapCanvas::hostCleanupGL()
     // and it also owns the lifetime of some OpenGL objects (e.g. VBOs).
     m_batches.resetExistingMeshesAndIgnorePendingRemesh();
     m_weather.cleanup();
-    PortraitManager::cleanupOpenGLTexturesIfCreated(getOpenGL());
+    m_glPortraits.cleanup();
     m_textures.destroyAll();
     getGLFont().cleanup();
     getOpenGL().cleanup();
@@ -344,6 +344,7 @@ bool MapCanvas::hostInitializeGL()
     auto &font = getGLFont();
     font.setTextureId(allocateTextureId());
     font.init(currentLogicalDpi());
+    m_glPortraits.init();
     updateTextures();
 
     // compile all shaders

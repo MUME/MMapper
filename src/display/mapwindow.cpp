@@ -100,6 +100,7 @@ MapWindow::MapWindow(MapData &mapData,
                      GameObserver &observer,
                      PrespammedPath &pp,
                      Mmapper2Group &gm,
+                     PortraitManager &portraits,
                      QWidget *const parent)
     : QWidget(parent)
 {
@@ -127,7 +128,7 @@ MapWindow::MapWindow(MapData &mapData,
 
     m_gridLayout->addWidget(m_horizontalScrollBar, 1, 0, 1, 1);
 
-    m_canvas = new MapCanvasWindow(mapData, observer, pp, gm);
+    m_canvas = new MapCanvasWindow(mapData, observer, pp, gm, portraits);
     m_canvas->setMinimumSize(QSize(1280 / 4, 720 / 4));
     m_canvas->resize(QSize(1280, 720));
 

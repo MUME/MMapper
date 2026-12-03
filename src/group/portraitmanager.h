@@ -3,9 +3,10 @@
 // Copyright (C) 2026 The MMapper Authors
 
 #include "../global/ChangeMonitor.h"
-#include "../opengl/OpenGLTypes.h" // MMTextureId forward-declared here
+#include "PortraitAtlas.h"
 #include "PortraitKey.h"
 
+#include <cstdint>
 #include <memory>
 
 #ifndef Q_OS_WASM
@@ -20,10 +21,6 @@
 #include <QTimer>
 #include <QVector>
 
-class MMTexture; // forward
-class OpenGL;
-using SharedMMTexture = std::shared_ptr<MMTexture>; // …
-
 enum class NODISCARD PortraitImportResultEnum { IMPORTED, ALREADY_EXISTS, FAILED };
 
 class NODISCARD_QOBJECT PortraitManager final : public QObject
@@ -34,13 +31,16 @@ public:
     explicit PortraitManager(QObject *parent = nullptr);
     ~PortraitManager() final;
 
-    // full-size image (for the map's GL texture)
+    // full-size image
     QPixmap getPortrait(const QString &displayName, bool bearForm = false);
     // image scaled to fit a square of `size` logical pixels (for the group table); cached
     QPixmap getScaledPortrait(const QString &displayName,
                               bool bearForm,
                               int size,
                               qreal devicePixelRatio);
+    // the layer of the map's portrait texture to draw this character with
+    NODISCARD uint32_t getSlot(const QString &displayName, bool bearForm);
+    NODISCARD PortraitAtlas &getAtlas() { return m_atlas; }
     const QMap<QString, QString> &availableFiles() const { return m_availableFiles; }
     PortraitImportResultEnum importPortraitImage(const QString &sourcePath,
                                                  bool replaceExisting,
@@ -48,13 +48,6 @@ public:
                                                  QString &errorMessage);
     void setDefaultBearPortrait(const QString &portraitName);
     static void setOverride(bool bearForm, const QString &displayName, const QString &portraitName);
-    MMTextureId textureIdFor(const QString &key, bool bearForm = false); // ← per-portrait cache
-    MMTextureId uploadNow(const QString &key, bool bearForm, const QPixmap &px);
-    SharedMMTexture textureById(MMTextureId id) const;
-    void invalidateTextures();
-    void processPendingTextureChanges(OpenGL &gl);
-
-    static void cleanupOpenGLTexturesIfCreated(OpenGL &gl);
 
 public slots:
     void slot_resourcesDirectoryChanged();
@@ -65,9 +58,9 @@ signals:
 private:
     void scanDirectories();
     void scheduleDirectoryScan();
-    void clearOpenGLTextures(OpenGL &gl);
     void onChoicesChanged();
     QPixmap loadFile(const QString &path);
+    NODISCARD PortraitChoice resolve(const QString &displayName, bool bearForm);
 
     QMap<QString, QString> m_availableFiles;
 #ifndef Q_OS_WASM
@@ -76,13 +69,9 @@ private:
 #endif
     QTimer m_rescanTimer;
     QHash<QString, QPixmap> m_scaledCache;
+    QHash<QString, uint32_t> m_slotCache; // (name, form) -> atlas layer
+    PortraitAtlas m_atlas;
     QSet<QString> m_warnedMissing;
     ChangeMonitor::Lifetime m_configLifetime;
     QPixmap m_fallbackPixmap;
-
-    QHash<QString, MMTextureId> m_textureCache; // key → GL id
-    QVector<SharedMMTexture> m_ownedTextures;   // keep textures alive
-    bool m_pendingTextureChanges = false;
 };
-
-PortraitManager &portraitManager();

@@ -2,9 +2,6 @@
 
 #include "../configuration/configuration.h"
 #include "../display/Filenames.h"
-#include "../display/Textures.h"
-#include "../opengl/OpenGL.h"
-#include "../opengl/OpenGLTypes.h"
 #include "PortraitKey.h"
 
 #include <QDebug>
@@ -13,14 +10,9 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
-#include <QOpenGLContext>
 #include <QPixmapCache>
 #include <QSaveFile>
 #include <QSet>
-
-namespace {
-PortraitManager *g_portraitManager = nullptr;
-}
 
 void PortraitManager::setOverride(const bool bearForm,
                                   const QString &displayName,
@@ -34,46 +26,10 @@ void PortraitManager::setOverride(const bool bearForm,
     getConfig().write();
 }
 
-static QString textureCacheKey(const QString &key, const bool bearForm)
-{
-    return QStringLiteral("%1:%2").arg(bearForm ? QStringLiteral("bear") : QStringLiteral("normal"),
-                                       key);
-}
-
-static SharedMMTexture makeTextureFromPixmap(const QPixmap &px)
-{
-    const QImage img = px.toImage().mirrored().convertToFormat(QImage::Format_RGBA8888);
-
-    auto mmtex = MMTexture::alloc(
-        QOpenGLTexture::Target2DArray,
-        [&img](QOpenGLTexture &tex) {
-            tex.setFormat(QOpenGLTexture::TextureFormat::RGBA8_UNorm);
-            tex.setSize(img.width(), img.height());
-            tex.setLayers(1);
-            tex.setMipLevels(1);
-            tex.setWrapMode(QOpenGLTexture::WrapMode::MirroredRepeat);
-            tex.setMinMagFilters(QOpenGLTexture::Filter::Linear, QOpenGLTexture::Filter::Linear);
-            tex.allocateStorage(QOpenGLTexture::PixelFormat::RGBA, QOpenGLTexture::PixelType::UInt8);
-
-            tex.setData(0,
-                        0,
-                        QOpenGLTexture::PixelFormat::RGBA,
-                        QOpenGLTexture::PixelType::UInt8,
-                        img.constBits());
-        },
-        /*forbidUpdates = */ true);
-
-    const MMTextureId id = allocateTextureId();
-    mmtex->setId(id);
-    mmtex->setArrayPosition(MMTexArrayPosition{id, 0});
-
-    return mmtex;
-}
-
 PortraitManager::PortraitManager(QObject *parent)
     : QObject(parent)
 {
-    g_portraitManager = this;
+    m_atlas.setFallback(QImage(QStringLiteral(":/pixmaps/char-room-sel.png")));
     // any change to the saved choices (from anywhere) refreshes every view
     setConfig().portraits.registerChangeCallback(m_configLifetime, [this]() { onChoicesChanged(); });
     setConfig().bearPortraits.registerChangeCallback(m_configLifetime,
@@ -92,12 +48,7 @@ PortraitManager::PortraitManager(QObject *parent)
     connect(&m_rescanTimer, &QTimer::timeout, this, &PortraitManager::scanDirectories);
 }
 
-PortraitManager::~PortraitManager()
-{
-    if (g_portraitManager == this) {
-        g_portraitManager = nullptr;
-    }
-}
+PortraitManager::~PortraitManager() = default;
 
 void PortraitManager::scheduleDirectoryScan()
 {
@@ -287,7 +238,8 @@ void PortraitManager::scanDirectories()
     }
 #endif
 
-    m_pendingTextureChanges = true;
+    m_atlas.invalidateAll();
+    m_slotCache.clear();
     emit sig_portraitsChanged();
 }
 
@@ -305,12 +257,8 @@ QPixmap PortraitManager::loadFile(const QString &path)
     return {};
 }
 
-QPixmap PortraitManager::getPortrait(const QString &displayName, const bool bearForm)
+PortraitChoice PortraitManager::resolve(const QString &displayName, const bool bearForm)
 {
-    if (m_fallbackPixmap.isNull()) {
-        m_fallbackPixmap.load(":/pixmaps/char-room-sel.png");
-    }
-
     const auto &config = getConfig();
     const PortraitLookupData data{config.portraits.data(),
                                   config.bearPortraits.data(),
@@ -318,18 +266,39 @@ QPixmap PortraitManager::getPortrait(const QString &displayName, const bool bear
                                   m_availableFiles};
     const PortraitChoice choice = resolvePortrait(data, displayName, bearForm);
 
+    if (choice.missing && !m_warnedMissing.contains(displayName)) {
+        // only once per name until the next rescan, since this is called every frame
+        m_warnedMissing.insert(displayName);
+        qInfo() << "PortraitManager: no portrait found for" << displayName;
+    }
+    return choice;
+}
+
+QPixmap PortraitManager::getPortrait(const QString &displayName, const bool bearForm)
+{
+    if (m_fallbackPixmap.isNull()) {
+        m_fallbackPixmap.load(":/pixmaps/char-room-sel.png");
+    }
+
+    const PortraitChoice choice = resolve(displayName, bearForm);
     if (!choice.path.isEmpty()) {
         if (QPixmap pix = loadFile(choice.path); !pix.isNull()) {
             return pix;
         }
-    } else if (choice.missing) {
-        // only once per name until the next rescan, since this is called while painting
-        if (!m_warnedMissing.contains(displayName)) {
-            m_warnedMissing.insert(displayName);
-            qInfo() << "PortraitManager: no portrait found for" << displayName;
-        }
     }
     return m_fallbackPixmap;
+}
+
+uint32_t PortraitManager::getSlot(const QString &displayName, const bool bearForm)
+{
+    const QString cacheKey
+        = QStringLiteral("%1:%2").arg(bearForm ? 1 : 0).arg(portraitOverrideKey(displayName));
+    if (const auto it = m_slotCache.constFind(cacheKey); it != m_slotCache.constEnd()) {
+        return it.value();
+    }
+    const uint32_t slot = m_atlas.slotFor(resolve(displayName, bearForm).path);
+    m_slotCache.insert(cacheKey, slot);
+    return slot;
 }
 
 QPixmap PortraitManager::getScaledPortrait(const QString &displayName,
@@ -359,7 +328,8 @@ QPixmap PortraitManager::getScaledPortrait(const QString &displayName,
 void PortraitManager::onChoicesChanged()
 {
     m_scaledCache.clear();
-    m_pendingTextureChanges = true;
+    m_atlas.invalidateAll();
+    m_slotCache.clear();
     emit sig_portraitsChanged();
 }
 
@@ -368,70 +338,4 @@ void PortraitManager::setDefaultBearPortrait(const QString &portraitName)
     setConfig().groupManager.defaultBearPortrait = portraitName;
     getConfig().write();
     onChoicesChanged();
-}
-
-PortraitManager &portraitManager()
-{
-    static PortraitManager instance; // created on first call (post-QGuiApp)
-    return instance;
-}
-
-MMTextureId PortraitManager::textureIdFor(const QString &key, const bool bearForm)
-{
-    const QString cacheKey = textureCacheKey(key, bearForm);
-    if (m_textureCache.contains(cacheKey))
-        return m_textureCache.value(cacheKey);
-
-    return INVALID_MM_TEXTURE_ID;
-}
-
-MMTextureId PortraitManager::uploadNow(const QString &key, const bool bearForm, const QPixmap &px)
-{
-    SharedMMTexture tex = makeTextureFromPixmap(px);
-    MMTextureId id = tex->getId();
-
-    if (id == INVALID_MM_TEXTURE_ID)
-        return id;
-
-    m_ownedTextures.push_back(std::move(tex));
-    m_textureCache.insert(textureCacheKey(key, bearForm), id);
-    return id;
-}
-
-void PortraitManager::clearOpenGLTextures(OpenGL &gl)
-{
-    for (const SharedMMTexture &texture : m_ownedTextures) {
-        gl.setTextureLookup(texture->getId(), {});
-    }
-    m_textureCache.clear();
-    m_ownedTextures.clear();
-    m_pendingTextureChanges = false;
-}
-
-void PortraitManager::processPendingTextureChanges(OpenGL &gl)
-{
-    if (m_pendingTextureChanges && QOpenGLContext::currentContext()) {
-        clearOpenGLTextures(gl);
-    }
-}
-
-void PortraitManager::invalidateTextures()
-{
-    m_pendingTextureChanges = true;
-}
-
-void PortraitManager::cleanupOpenGLTexturesIfCreated(OpenGL &gl)
-{
-    if (g_portraitManager != nullptr && QOpenGLContext::currentContext() != nullptr) {
-        g_portraitManager->clearOpenGLTextures(gl);
-    }
-}
-
-// retrieve pointer later
-SharedMMTexture PortraitManager::textureById(MMTextureId id) const
-{
-    for (const auto &ptr : m_ownedTextures)
-        if (ptr->getId() == id)
-            return ptr;
-    return {};
 }

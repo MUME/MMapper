@@ -109,8 +109,9 @@ void GroupStateData::paint(QPainter *const pPainter, const QRect &rect)
     painter.restore();
 }
 
-GroupDelegate::GroupDelegate(QObject *const parent)
+GroupDelegate::GroupDelegate(PortraitManager &portraits, QObject *const parent)
     : QStyledItemDelegate(parent)
+    , m_portraits{portraits}
 {}
 
 GroupDelegate::~GroupDelegate() = default;
@@ -155,7 +156,7 @@ void GroupDelegate::paint(QPainter *const pPainter,
             selectColor.setAlpha(60);
             painter.fillRect(rect, selectColor);
         }
-        const QPixmap portrait = portraitManager()
+        const QPixmap portrait = m_portraits
                                      .getScaledPortrait(character->getName().toQString(),
                                                         character->isBearForm(),
                                                         std::min(rect.width(), rect.height()),
@@ -342,9 +343,13 @@ QSize GroupDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIn
     return QStyledItemDelegate::sizeHint(option, index);
 }
 
-GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget *const parent)
+GroupWidget::GroupWidget(Mmapper2Group *const group,
+                         PortraitManager *const portraits,
+                         MapData *const md,
+                         QWidget *const parent)
     : QWidget(parent)
     , m_group(group)
+    , m_portraits(portraits)
     , m_map(md)
 {
     auto *layout = new QVBoxLayout(this);
@@ -376,7 +381,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
     m_table->setDefaultDropAction(Qt::MoveAction);
     m_table->setDropIndicatorShown(true);
 
-    m_table->setItemDelegate(new GroupDelegate(m_table));
+    m_table->setItemDelegate(new GroupDelegate(deref(portraits), m_table));
     layout->addWidget(m_table);
 
     m_pulseTimer = new QTimer(this);
@@ -427,26 +432,22 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         // and the picker doesn't block.
         const QString charName = selectedCharacter->getName().toQString();
         const bool bearForm = selectedCharacter->isYou() && selectedCharacter->isBearForm();
-        PortraitPickerDialog::showPicker(this,
-                                         bearForm
-                                             ? tr("Choose bear-form portrait for %1").arg(charName)
-                                             : tr("Choose portrait for %1").arg(charName),
-                                         bearForm,
-                                         [charName, bearForm](const PortraitPickerResult &result) {
-                                             if (result.useDefault) {
-                                                 PortraitManager::setOverride(bearForm,
-                                                                              charName,
-                                                                              kForceFallback);
-                                             } else if (!result.portrait.isEmpty()) {
-                                                 PortraitManager::setOverride(bearForm,
-                                                                              charName,
-                                                                              result.portrait);
-                                                 if (result.makeDefaultBear) {
-                                                     portraitManager().setDefaultBearPortrait(
-                                                         result.portrait);
-                                                 }
-                                             }
-                                         });
+        PortraitPickerDialog::showPicker(
+            deref(m_portraits),
+            this,
+            bearForm ? tr("Choose bear-form portrait for %1").arg(charName)
+                     : tr("Choose portrait for %1").arg(charName),
+            bearForm,
+            [charName, bearForm, manager = m_portraits](const PortraitPickerResult &result) {
+                if (result.useDefault) {
+                    PortraitManager::setOverride(bearForm, charName, kForceFallback);
+                } else if (!result.portrait.isEmpty()) {
+                    PortraitManager::setOverride(bearForm, charName, result.portrait);
+                    if (result.makeDefaultBear) {
+                        manager->setDefaultBearPortrait(result.portrait);
+                    }
+                }
+            });
     });
 
     m_useDefaultPortrait = new QAction(QIcon(":/icons/group-clear-portrait.png"),

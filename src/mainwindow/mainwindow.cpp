@@ -149,12 +149,16 @@ MainWindow::MainWindow()
     m_groupManager = new Mmapper2Group(this);
     m_groupManager->setObjectName("GroupManager");
 
+    m_portraitManager = new PortraitManager(this);
+    m_portraitManager->setObjectName("PortraitManager");
+
     m_gameObserver = std::make_unique<GameObserver>();
 
     m_mapWindow = new MapWindow(deref(m_mapData),
                                 deref(m_gameObserver),
                                 deref(m_prespammedPath),
                                 deref(m_groupManager),
+                                deref(m_portraitManager),
                                 this);
     setCentralWidget(m_mapWindow);
 
@@ -191,7 +195,7 @@ MainWindow::MainWindow()
 
     // Window -> Side Panels -> Group Panel and Tools -> Group Manager
     std::invoke([this] {
-        auto *const w = new GroupWidget(m_groupManager, m_mapData, this);
+        auto *const w = new GroupWidget(m_groupManager, m_portraitManager, m_mapData, this);
         auto *const dock = new QDockWidget(tr("Group Panel"), this);
         dock->setObjectName("DockWidgetGroup");
         dock->setAllowedAreas(Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
@@ -201,11 +205,11 @@ MainWindow::MainWindow()
         dock->setWidget(w);
         connect(w, &GroupWidget::sig_center, m_mapWindow, &MapWindow::slot_centerOnWorldPos);
         auto *const canvas = getCanvas();
-        connect(&portraitManager(),
+        connect(m_portraitManager,
                 &PortraitManager::sig_portraitsChanged,
                 w,
                 &GroupWidget::slot_portraitsChanged);
-        connect(&portraitManager(), &PortraitManager::sig_portraitsChanged, canvas, [canvas]() {
+        connect(m_portraitManager, &PortraitManager::sig_portraitsChanged, canvas, [canvas]() {
             canvas->slot_requestUpdate();
         });
 
@@ -1755,7 +1759,7 @@ void MainWindow::slot_onPreferences()
                 &GroupWidget::slot_groupSettingsChanged);
         connect(configDialog,
                 &ConfigDialog::sig_resourcesDirectoryChanged,
-                &portraitManager(),
+                m_portraitManager,
                 &PortraitManager::slot_resourcesDirectoryChanged);
         connect(configDialog, &QDialog::finished, this, [this](MAYBE_UNUSED int result) {
             m_configDialog.reset();

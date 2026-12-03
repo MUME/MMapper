@@ -9,6 +9,7 @@
 #include <QMap>
 #include <QString>
 
+class PortraitManager;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -27,6 +28,7 @@ class NODISCARD_QOBJECT PortraitPickerDialog final : public QDialog
     Q_OBJECT
 
 private:
+    PortraitManager &m_portraits;
     QListWidget *m_portraitList = nullptr;
     QLineEdit *m_filter = nullptr;
     QLabel *m_preview = nullptr;
@@ -45,7 +47,7 @@ private:
 
 public:
     ~PortraitPickerDialog() final;
-    explicit PortraitPickerDialog(const QMap<QString, QString> &availableFiles,
+    explicit PortraitPickerDialog(PortraitManager &portraits,
                                   bool bearMode,
                                   QWidget *parent = nullptr);
 
@@ -54,7 +56,8 @@ public:
     // Non-blocking (never runs a nested event loop, which wasm doesn't have):
     // the dialog deletes itself when closed, and onAccepted is only called if
     // the user picks something. Like mmqt::showFontDialog().
-    static void showPicker(QWidget *parent,
+    static void showPicker(PortraitManager &portraits,
+                           QWidget *parent,
                            const QString &title,
                            bool bearMode,
                            std::function<void(const PortraitPickerResult &)> onAccepted);
