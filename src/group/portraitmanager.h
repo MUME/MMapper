@@ -19,7 +19,6 @@
 #include <QSet>
 #include <QString>
 #include <QTimer>
-#include <QVector>
 
 enum class NODISCARD PortraitImportResultEnum { IMPORTED, ALREADY_EXISTS, FAILED };
 

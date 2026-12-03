@@ -423,7 +423,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group,
         }
     });
 
-    m_setPortrait = new QAction(QIcon(":/icons/group-set-portrait.png"), tr("Set &Portrait…"), this);
+    m_setPortrait = new QAction(QIcon(":/icons/roomedit.png"), tr("Set &Portrait…"), this);
     connect(m_setPortrait, &QAction::triggered, this, [this]() {
         if (!selectedCharacter) {
             return;
@@ -450,7 +450,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group,
             });
     });
 
-    m_useDefaultPortrait = new QAction(QIcon(":/icons/group-clear-portrait.png"),
+    m_useDefaultPortrait = new QAction(QIcon(":/icons/reload.png"),
                                        tr("&Use default portrait"),
                                        this);
     connect(m_useDefaultPortrait, &QAction::triggered, this, [this]() {
