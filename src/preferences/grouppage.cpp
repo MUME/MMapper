@@ -6,6 +6,9 @@
 #include "../configuration/configuration.h"
 #include "ui_grouppage.h"
 
+#include <cstdlib>
+#include <limits>
+
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -92,10 +95,18 @@ void GroupPage::slot_loadConfig()
     ui->showMapPortraitsCheckBox->setChecked(settings.showMapPortraits);
     // block signals so loading doesn't write the value straight back
     const QSignalBlocker blocker(ui->portraitSizeComboBox);
-    const int portraitSizeIndex = ui->portraitSizeComboBox->findData(settings.portraitSize);
-    if (portraitSizeIndex >= 0) {
-        ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);
+    // a hand-edited config may hold a size that isn't listed; show the nearest one
+    int portraitSizeIndex = 0;
+    int bestDistance = std::numeric_limits<int>::max();
+    for (int i = 0; i < ui->portraitSizeComboBox->count(); ++i) {
+        const int distance = std::abs(ui->portraitSizeComboBox->itemData(i).toInt()
+                                      - settings.portraitSize);
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            portraitSizeIndex = i;
+        }
     }
+    ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);
 }
 
 void GroupPage::slot_chooseColor()

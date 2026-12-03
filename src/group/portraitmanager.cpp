@@ -81,12 +81,14 @@ PortraitManager::PortraitManager(QObject *parent)
     scanDirectories();
 
     m_rescanTimer.setSingleShot(true);
+#ifndef Q_OS_WASM
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this]() {
         scheduleDirectoryScan();
     });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
         scheduleDirectoryScan();
     });
+#endif
     connect(&m_rescanTimer, &QTimer::timeout, this, &PortraitManager::scanDirectories);
 }
 
@@ -211,6 +213,7 @@ void PortraitManager::scanDirectories()
     m_scaledCache.clear();
     m_warnedMissing.clear();
     m_availableFiles.clear();
+#ifndef Q_OS_WASM
     const QStringList watchedFiles = m_watcher.files();
     const QStringList watchedDirectories = m_watcher.directories();
     if (!watchedFiles.isEmpty()) {
@@ -219,6 +222,7 @@ void PortraitManager::scanDirectories()
     if (!watchedDirectories.isEmpty()) {
         m_watcher.removePaths(watchedDirectories);
     }
+#endif
 
     const QString userPortraitsDir = QDir(getConfig().canvas.resourcesDirectory)
                                          .filePath(QStringLiteral("portraits"));
@@ -229,7 +233,7 @@ void PortraitManager::scanDirectories()
 
     // Scan from highest to lowest priority. The user's resource directory overrides
     // sideloaded assets, which override built-in Qt resources.
-    const auto scanDirectory = [this, &formats](const QString &path, const bool watch) {
+    const auto scanDirectory = [this, &formats](const QString &path, MAYBE_UNUSED const bool watch) {
         if (path.isEmpty()) {
             return;
         }
@@ -239,6 +243,7 @@ void PortraitManager::scanDirectories()
             return;
         }
 
+#ifndef Q_OS_WASM
         if (watch) {
             m_watcher.addPath(path);
             QDirIterator directories(path,
@@ -248,6 +253,7 @@ void PortraitManager::scanDirectories()
                 m_watcher.addPath(directories.next());
             }
         }
+#endif
 
         QDirIterator it(path, QDir::Files, QDirIterator::Subdirectories);
         while (it.hasNext()) {
@@ -260,9 +266,11 @@ void PortraitManager::scanDirectories()
             const QString key = normalizePortraitName(info.completeBaseName());
             if (!key.isEmpty() && !m_availableFiles.contains(key)) {
                 m_availableFiles.insert(key, filePath);
+#ifndef Q_OS_WASM
                 if (watch) {
                     m_watcher.addPath(filePath);
                 }
+#endif
             }
         }
     };
@@ -273,9 +281,11 @@ void PortraitManager::scanDirectories()
     scanDirectory(assetPortraitsDir, false);
     scanDirectory(QStringLiteral(":/portraits"), false);
 
+#ifndef Q_OS_WASM
     if (!QDir(userPortraitsDir).exists()) {
         m_watcher.addPath(QFileInfo(userPortraitsDir).absolutePath());
     }
+#endif
 
     m_pendingTextureChanges = true;
     emit sig_portraitsChanged();

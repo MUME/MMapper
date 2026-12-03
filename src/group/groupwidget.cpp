@@ -6,6 +6,7 @@
 
 #include "../configuration/configuration.h"
 #include "../display/Filenames.h"
+#include "../global/window_utils.h"
 #include "../map/roomid.h"
 #include "../mapdata/mapdata.h"
 #include "../mapdata/roomselection.h"
@@ -18,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <vector>
 
 #include <QAction>
@@ -27,7 +29,6 @@
 #include <QHeaderView>
 #include <QIcon>
 #include <QMenu>
-#include <QMessageBox>
 #include <QMessageLogContext>
 #include <QPainter>
 #include <QString>
@@ -422,34 +423,30 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         if (!selectedCharacter) {
             return;
         }
+        // NOTE: capture by value; selectedCharacter changes whenever the table is clicked,
+        // and the picker doesn't block.
         const QString charName = selectedCharacter->getName().toQString();
-        const bool selectingBearPortrait = selectedCharacter->isYou()
-                                           && selectedCharacter->isBearForm();
-        PortraitPickerDialog dialog(portraitManager().availableFiles(), this);
-        dialog.setWindowTitle(selectingBearPortrait
-                                  ? tr("Choose bear-form portrait for %1").arg(charName)
-                                  : tr("Choose portrait for %1").arg(charName));
-        if (dialog.exec() != QDialog::Accepted) {
-            return;
-        }
-        if (dialog.useDefault()) {
-            PortraitManager::setOverride(selectingBearPortrait, charName, kForceFallback);
-        } else if (!dialog.selectedPortrait().isEmpty()) {
-            PortraitManager::setOverride(selectingBearPortrait, charName, dialog.selectedPortrait());
-            if (selectingBearPortrait) {
-                const auto answer = QMessageBox::question(
-                    this,
-                    tr("Default bear portrait"),
-                    tr("Use this as the default bear portrait for characters without their own bear portrait?"),
-                    QMessageBox::Yes | QMessageBox::No,
-                    QMessageBox::No);
-                if (answer == QMessageBox::Yes) {
-                    portraitManager().setDefaultBearPortrait(dialog.selectedPortrait());
-                }
-            }
-        } else {
-            return;
-        }
+        const bool bearForm = selectedCharacter->isYou() && selectedCharacter->isBearForm();
+        PortraitPickerDialog::showPicker(this,
+                                         bearForm
+                                             ? tr("Choose bear-form portrait for %1").arg(charName)
+                                             : tr("Choose portrait for %1").arg(charName),
+                                         bearForm,
+                                         [charName, bearForm](const PortraitPickerResult &result) {
+                                             if (result.useDefault) {
+                                                 PortraitManager::setOverride(bearForm,
+                                                                              charName,
+                                                                              kForceFallback);
+                                             } else if (!result.portrait.isEmpty()) {
+                                                 PortraitManager::setOverride(bearForm,
+                                                                              charName,
+                                                                              result.portrait);
+                                                 if (result.makeDefaultBear) {
+                                                     portraitManager().setDefaultBearPortrait(
+                                                         result.portrait);
+                                                 }
+                                             }
+                                         });
     });
 
     m_useDefaultPortrait = new QAction(QIcon(":/icons/group-clear-portrait.png"),
@@ -485,8 +482,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
             m_center->setDisabled(!selectedCharacter->isYou()
                                   && selectedCharacter->getServerId() == INVALID_SERVER_ROOMID);
 
-            auto *contextMenu = new QMenu(tr("Context menu"), this);
-            contextMenu->setAttribute(Qt::WA_DeleteOnClose);
+            auto contextMenu = std::make_unique<QMenu>(tr("Context menu"), this);
             contextMenu->addAction(m_center);
             contextMenu->addAction(m_recolor);
             contextMenu->addAction(m_setPortrait);
@@ -495,7 +491,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
                                               ? tr("Use default bear portrait")
                                               : tr("Use default portrait"));
             contextMenu->addAction(m_useDefaultPortrait);
-            contextMenu->popup(QCursor::pos());
+            mmqt::popupMenu(std::move(contextMenu), QCursor::pos());
         }
     });
 

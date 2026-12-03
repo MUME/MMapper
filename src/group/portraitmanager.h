@@ -8,7 +8,9 @@
 
 #include <memory>
 
+#ifndef Q_OS_WASM
 #include <QFileSystemWatcher>
+#endif
 #include <QHash>
 #include <QMap>
 #include <QObject>
@@ -68,7 +70,10 @@ private:
     QPixmap loadFile(const QString &path);
 
     QMap<QString, QString> m_availableFiles;
+#ifndef Q_OS_WASM
+    // not available on wasm; rescans there are explicit (after an import or a directory change)
     QFileSystemWatcher m_watcher;
+#endif
     QTimer m_rescanTimer;
     QHash<QString, QPixmap> m_scaledCache;
     QSet<QString> m_warnedMissing;

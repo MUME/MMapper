@@ -1,36 +1,61 @@
 #pragma once
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "../global/macros.h"
+
+#include <functional>
+
 #include <QDialog>
 #include <QMap>
 #include <QString>
 
+class QCheckBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
 
-class PortraitPickerDialog final : public QDialog
+struct NODISCARD PortraitPickerResult final
 {
+    QString portrait;             // name of the chosen portrait, if any
+    bool useDefault = false;      // the user asked for the built-in default
+    bool makeDefaultBear = false; // also use the portrait as the default bear portrait
+};
+
+class NODISCARD_QOBJECT PortraitPickerDialog final : public QDialog
+{
+    Q_OBJECT
+
 private:
     QListWidget *m_portraitList = nullptr;
     QLineEdit *m_filter = nullptr;
     QLabel *m_preview = nullptr;
     QLabel *m_selectedName = nullptr;
     QPushButton *m_selectButton = nullptr;
-    QString m_selectedPortrait;
+    QCheckBox *m_defaultBearCheckBox = nullptr;
+    PortraitPickerResult m_result;
     QString m_portraitToSelectAfterImport;
-    bool m_useDefault = false;
 
     void updatePreview();
     void populatePortraits(const QMap<QString, QString> &availableFiles,
                            const QString &selectPortrait = QString());
+    void startImport();
+    void importFile(const QString &sourcePath);
+    void importFileConfirmed(const QString &sourcePath, bool replaceExisting);
 
 public:
-    ~PortraitPickerDialog() override;
+    ~PortraitPickerDialog() final;
     explicit PortraitPickerDialog(const QMap<QString, QString> &availableFiles,
+                                  bool bearMode,
                                   QWidget *parent = nullptr);
 
-    const QString &selectedPortrait() const { return m_selectedPortrait; }
-    bool useDefault() const { return m_useDefault; }
+    NODISCARD const PortraitPickerResult &getResult() const { return m_result; }
+
+    // Non-blocking (never runs a nested event loop, which wasm doesn't have):
+    // the dialog deletes itself when closed, and onAccepted is only called if
+    // the user picks something. Like mmqt::showFontDialog().
+    static void showPicker(QWidget *parent,
+                           const QString &title,
+                           bool bearMode,
+                           std::function<void(const PortraitPickerResult &)> onAccepted);
 };
