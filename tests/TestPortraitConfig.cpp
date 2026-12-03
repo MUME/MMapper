@@ -109,8 +109,8 @@ void TestPortraitConfig::resolverTest()
 
 void TestPortraitConfig::urlTest()
 {
-    QCOMPARE(portraitUrl("Bob/Smith", false), QString("image://groupicons/portrait/std/bob_smith"));
-    QCOMPARE(portraitUrl("Bob", true), QString("image://groupicons/portrait/bear/bob"));
+    QCOMPARE(portraitUrl("Bob/Smith", false), QString("image://groupicons/std/portrait/bob_smith"));
+    QCOMPARE(portraitUrl("Bob", true), QString("image://groupicons/std/bear_portrait/bob"));
     QCOMPARE(normalizePortraitName("Orc-M"), QString("orc_m"));
     QCOMPARE(normalizePortraitName("Ünï"), QString("_n_"));
 }

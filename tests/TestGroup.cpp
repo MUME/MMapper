@@ -90,7 +90,7 @@ void TestGroup::characterRoleDataTest()
     // the portrait role is a URL keyed by the lowercased name and form
     character->setName(CharacterName{std::string{"Bob/Smith"}});
     QCOMPARE(base.data(idx, GroupModel::PortraitRole).toString(),
-             QStringLiteral("image://groupicons/portrait/std/bob_smith"));
+             QStringLiteral("image://groupicons/std/portrait/bob_smith"));
 
     // anyMana stays false since the only character has no mana pool.
     QVERIFY(!model.getAnyMana());

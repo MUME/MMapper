@@ -34,8 +34,11 @@ public:
 
     // full-size image (for the map's GL texture)
     QPixmap getPortrait(const QString &displayName, bool bearForm = false);
-    // image scaled to fit a square (for the group table); cached
-    QPixmap getScaledPortrait(const QString &displayName, bool bearForm, int size);
+    // image scaled to fit a square of `size` logical pixels (for the group table); cached
+    QPixmap getScaledPortrait(const QString &displayName,
+                              bool bearForm,
+                              int size,
+                              qreal devicePixelRatio);
     const QMap<QString, QString> &availableFiles() const { return m_availableFiles; }
     PortraitImportResultEnum importPortraitImage(const QString &sourcePath,
                                                  bool replaceExisting,

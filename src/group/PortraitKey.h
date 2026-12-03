@@ -39,13 +39,15 @@ NODISCARD inline QString normalizePortraitName(QString name)
     return name;
 }
 
-// Role URL for GroupModel::PortraitRole, served by the same
-// image://groupicons provider as the state icons:
-//   image://groupicons/portrait/<std|bear>/<portraitOverrideKey>
+// Role URL for GroupModel::PortraitRole, following the state icons' scheme
+// image://groupicons/<std|inv>/<kind>/<name>, with the (never inverted) "std" variant:
+//   image://groupicons/std/<portrait|bear_portrait>/<portraitOverrideKey>
+// NOTE: nothing in this repository serves these URLs yet; the QTableView-based
+// GroupWidget draws portraits through PortraitManager::getScaledPortrait().
 NODISCARD inline QString portraitUrl(const QString &displayName, const bool bearForm)
 {
-    return QStringLiteral("image://groupicons/portrait/%1/%2")
-        .arg(bearForm ? QStringLiteral("bear") : QStringLiteral("std"),
+    return QStringLiteral("image://groupicons/std/%1/%2")
+        .arg(bearForm ? QStringLiteral("bear_portrait") : QStringLiteral("portrait"),
              portraitOverrideKey(displayName));
 }
 

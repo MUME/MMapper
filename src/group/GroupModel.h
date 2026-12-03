@@ -89,7 +89,9 @@ static_assert(GROUP_COLUMN_COUNT == static_cast<int>(ColumnTypeEnum::ROOM_NAME) 
 // Filenames.cpp's getFilenameSuffix() (e.g. "standing", "sanctuary").
 //
 // Role URL scheme for the "portrait" role (Role::PortraitRole), see PortraitKey.h:
-//   image://groupicons/portrait/<std|bear>/<lowercased character name>
+//   image://groupicons/std/<portrait|bear_portrait>/<lowercased character name>
+// NOTE: like the state icons, there is no in-tree consumer of these URLs; the
+// QTableView-based GroupWidget draws portraits via PortraitManager instead.
 class NODISCARD_QOBJECT GroupModel final : public QAbstractTableModel
 {
     Q_OBJECT

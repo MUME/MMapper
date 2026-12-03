@@ -121,26 +121,6 @@
           <height>32</height>
          </size>
         </property>
-        <item>
-         <property name="text">
-          <string>16 px</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>32 px</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>48 px</string>
-         </property>
-        </item>
-        <item>
-         <property name="text">
-          <string>64 px</string>
-         </property>
-        </item>
        </widget>
       </item>
      </layout>

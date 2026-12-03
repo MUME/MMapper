@@ -324,18 +324,23 @@ QPixmap PortraitManager::getPortrait(const QString &displayName, const bool bear
 
 QPixmap PortraitManager::getScaledPortrait(const QString &displayName,
                                            const bool bearForm,
-                                           const int size)
+                                           const int size,
+                                           const qreal devicePixelRatio)
 {
-    const QString cacheKey = QStringLiteral("%1:%2:%3")
+    const QString cacheKey = QStringLiteral("%1:%2:%3:%4")
                                  .arg(bearForm ? 1 : 0)
                                  .arg(size)
+                                 .arg(qRound(devicePixelRatio * 100.0))
                                  .arg(portraitOverrideKey(displayName));
     if (const auto it = m_scaledCache.constFind(cacheKey); it != m_scaledCache.constEnd()) {
         return it.value();
     }
     QPixmap scaled = getPortrait(displayName, bearForm);
     if (!scaled.isNull() && size > 0) {
-        scaled = scaled.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        // scale to physical pixels so HiDPI screens stay sharp
+        const int physical = qRound(size * devicePixelRatio);
+        scaled = scaled.scaled(physical, physical, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        scaled.setDevicePixelRatio(devicePixelRatio);
     }
     m_scaledCache.insert(cacheKey, scaled);
     return scaled;

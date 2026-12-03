@@ -154,10 +154,11 @@ void GroupDelegate::paint(QPainter *const pPainter,
             selectColor.setAlpha(60);
             painter.fillRect(rect, selectColor);
         }
-        const QPixmap portrait = portraitManager().getScaledPortrait(character->getDisplayName(),
-                                                                     character->isBearForm(),
-                                                                     std::min(rect.width(),
-                                                                              rect.height()));
+        const QPixmap portrait = portraitManager()
+                                     .getScaledPortrait(character->getName().toQString(),
+                                                        character->isBearForm(),
+                                                        std::min(rect.width(), rect.height()),
+                                                        painter.device()->devicePixelRatioF());
         if (!portrait.isNull()) {
             const QSize sz = portrait.deviceIndependentSize().toSize();
             painter.drawPixmap(rect.x() + (rect.width() - sz.width()) / 2,
@@ -421,7 +422,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         if (!selectedCharacter) {
             return;
         }
-        const QString charName = selectedCharacter->getDisplayName().trimmed();
+        const QString charName = selectedCharacter->getName().toQString();
         const bool selectingBearPortrait = selectedCharacter->isYou()
                                            && selectedCharacter->isBearForm();
         PortraitPickerDialog dialog(portraitManager().availableFiles(), this);
@@ -458,7 +459,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         if (!selectedCharacter) {
             return;
         }
-        const QString charName = selectedCharacter->getDisplayName().trimmed();
+        const QString charName = selectedCharacter->getName().toQString();
         PortraitManager::setOverride(selectedCharacter->isYou() && selectedCharacter->isBearForm(),
                                      charName,
                                      kForceFallback);

@@ -559,13 +559,9 @@ void MapCanvas::paintCharacters()
 
     CharacterBatch characterBatch{m_mapScreen, getCurrentLayer(), getTotalScaleFactor()};
 
-    const CGroupChar *playerChar = nullptr;
-    for (const auto &pCharacter : m_groupManager.selectAll()) {
-        if (pCharacter->isYou()) {
-            playerChar = pCharacter.get();
-            break;
-        }
-    }
+    const CGroupChar *playerChar = getConfig().groupManager.showMapPortraits
+                                       ? m_groupManager.getSelfIfExists().get()
+                                       : nullptr;
 
     // IIFE to abuse return to avoid duplicate else branches
     std::invoke([this, &characterBatch, playerChar]() -> void {
@@ -583,7 +579,8 @@ void MapCanvas::paintCharacters()
                 characterBatch.drawCharacter(pos,
                                              color,
                                              true,
-                                             playerChar ? playerChar->getDisplayName() : QString(),
+                                             playerChar ? playerChar->getName().toQString()
+                                                        : QString(),
                                              playerChar && playerChar->isBearForm());
                 // paint prespam
                 const auto prespam = m_data.getPath(id, m_prespammedPath.getQueue());
@@ -610,13 +607,11 @@ void MapCanvas::drawGroupCharacters(CharacterBatch &batch, ServerRoomId yourServ
     RoomIdSet drawnRoomIds;
     const Map &map = m_data.getCurrentMap();
 
+    const bool showPortraits = getConfig().groupManager.showMapPortraits;
     RoomId playerRoomId = INVALID_ROOMID;
-    for (const auto &p : m_groupManager.selectAll()) {
-        if (p->isYou()) {
-            if (const auto r = map.findRoomHandle(p->getServerId())) {
-                playerRoomId = r.getId();
-            }
-            break;
+    if (const SharedGroupChar &self = m_groupManager.getSelfIfExists(); showPortraits && self) {
+        if (const auto r = map.findRoomHandle(self->getServerId())) {
+            playerRoomId = r.getId();
         }
     }
 
@@ -648,9 +643,9 @@ void MapCanvas::drawGroupCharacters(CharacterBatch &batch, ServerRoomId yourServ
         const auto color = Color{character.getColor()};
         const bool fill = !drawnRoomIds.contains(id);
 
-        const bool showPortrait = (id != playerRoomId);
+        const bool showPortrait = showPortraits && (id != playerRoomId);
         // Use the player's portrait for their room; don't stack group-member portraits there.
-        const QString portraitKey = showPortrait ? character.getDisplayName() : QString();
+        const QString portraitKey = showPortrait ? character.getName().toQString() : QString();
 
         batch.drawCharacter(pos, color, fill, portraitKey);
 
