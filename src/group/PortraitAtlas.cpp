@@ -33,8 +33,8 @@ QImage PortraitAtlas::makeCell(const QImage &source)
         painter.setCompositionMode(QPainter::CompositionMode_Source);
         painter.drawImage((CELL - scaled.width()) / 2, (CELL - scaled.height()) / 2, scaled);
     }
-    // the quads' texture coordinates have v running the other way
-    return cell.mirrored();
+    // the quads' texture coordinates have v running the other way (flip vertically only)
+    return cell.mirrored(false, true);
 }
 
 void PortraitAtlas::setFallback(const QImage &image)
@@ -78,6 +78,15 @@ uint32_t PortraitAtlas::slotFor(const QString &path)
         m_resized = true;
     }
     return slot;
+}
+
+void PortraitAtlas::reset()
+{
+    m_failed.clear();
+    m_slots.clear();
+    m_paths.resize(1);
+    m_dirty.assign(1, true);
+    m_resized = true; // layers in use may have been reordered, so upload them all again
 }
 
 void PortraitAtlas::invalidateAll()

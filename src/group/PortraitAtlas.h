@@ -67,6 +67,10 @@ public:
     // The files changed on disk, so every image has to be read again.
     void invalidateAll();
 
+    // The set of files changed, so forget every path (and slot) except the fallback and
+    // start over. Slots handed out before this are no longer valid.
+    void reset();
+
     // The texture was lost (e.g. a new GL context), so the next upload has to be complete.
     void requireFullUpload() { m_resized = true; }
 

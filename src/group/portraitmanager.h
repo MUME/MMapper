@@ -9,16 +9,14 @@
 #include <cstdint>
 #include <memory>
 
-#ifndef Q_OS_WASM
-#include <QFileSystemWatcher>
-#endif
 #include <QHash>
 #include <QMap>
 #include <QObject>
 #include <QPixmap>
 #include <QSet>
 #include <QString>
-#include <QTimer>
+
+class MediaLibrary;
 
 enum class NODISCARD PortraitImportResultEnum { IMPORTED, ALREADY_EXISTS, FAILED };
 
@@ -27,7 +25,7 @@ class NODISCARD_QOBJECT PortraitManager final : public QObject
     Q_OBJECT
 
 public:
-    explicit PortraitManager(QObject *parent = nullptr);
+    explicit PortraitManager(MediaLibrary &library, QObject *parent = nullptr);
     ~PortraitManager() final;
 
     // full-size image
@@ -55,21 +53,19 @@ signals:
     void sig_portraitsChanged();
 
 private:
-    void scanDirectories();
-    void scheduleDirectoryScan();
+    void rebuildAvailableFiles();
     void onChoicesChanged();
+    // the default bear portrait can also change when a configuration is imported or reset
+    void checkDefaultBearPortrait();
     QPixmap loadFile(const QString &path);
     NODISCARD PortraitChoice resolve(const QString &displayName, bool bearForm);
 
     QMap<QString, QString> m_availableFiles;
-#ifndef Q_OS_WASM
-    // not available on wasm; rescans there are explicit (after an import or a directory change)
-    QFileSystemWatcher m_watcher;
-#endif
-    QTimer m_rescanTimer;
+    MediaLibrary &m_library;
     QHash<QString, QPixmap> m_scaledCache;
     QHash<QString, uint32_t> m_slotCache; // (name, form) -> atlas layer
     PortraitAtlas m_atlas;
+    QString m_seenDefaultBearPortrait;
     QSet<QString> m_warnedMissing;
     ChangeMonitor::Lifetime m_configLifetime;
     QPixmap m_fallbackPixmap;

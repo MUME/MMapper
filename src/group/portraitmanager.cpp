@@ -5,11 +5,13 @@
 
 #include "../configuration/configuration.h"
 #include "../display/Filenames.h"
+#include "../media/MediaLibrary.h"
 #include "PortraitKey.h"
+
+#include <algorithm>
 
 #include <QDebug>
 #include <QDir>
-#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -29,38 +31,29 @@ void PortraitManager::setOverride(const bool bearForm,
     getConfig().write();
 }
 
-PortraitManager::PortraitManager(QObject *parent)
+PortraitManager::PortraitManager(MediaLibrary &library, QObject *parent)
     : QObject(parent)
+    , m_library(library)
 {
     m_atlas.setFallback(QImage(QStringLiteral(":/pixmaps/char-room-sel.png")));
     // any change to the saved choices (from anywhere) refreshes every view
     setConfig().portraits.registerChangeCallback(m_configLifetime, [this]() { onChoicesChanged(); });
     setConfig().bearPortraits.registerChangeCallback(m_configLifetime,
                                                      [this]() { onChoicesChanged(); });
-    scanDirectories();
-
-    m_rescanTimer.setSingleShot(true);
-#ifndef Q_OS_WASM
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this]() {
-        scheduleDirectoryScan();
-    });
-    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
-        scheduleDirectoryScan();
-    });
-#endif
-    connect(&m_rescanTimer, &QTimer::timeout, this, &PortraitManager::scanDirectories);
+    m_seenDefaultBearPortrait = getConfig().groupManager.defaultBearPortrait;
+    connect(&m_library,
+            &MediaLibrary::sig_imagesChanged,
+            this,
+            &PortraitManager::rebuildAvailableFiles);
+    rebuildAvailableFiles();
 }
 
 PortraitManager::~PortraitManager() = default;
 
-void PortraitManager::scheduleDirectoryScan()
-{
-    m_rescanTimer.start(100);
-}
-
 void PortraitManager::slot_resourcesDirectoryChanged()
 {
-    scheduleDirectoryScan();
+    m_library.rescan();
+    rebuildAvailableFiles();
 }
 
 PortraitImportResultEnum PortraitManager::importPortraitImage(const QString &sourcePath,
@@ -91,7 +84,8 @@ PortraitImportResultEnum PortraitManager::importPortraitImage(const QString &sou
     portraitName = sourceInfo.completeBaseName();
 
     if (sourceInfo.canonicalFilePath() == destinationInfo.canonicalFilePath()) {
-        scheduleDirectoryScan();
+        m_library.rescan();
+        rebuildAvailableFiles();
         return PortraitImportResultEnum::IMPORTED;
     }
 
@@ -155,11 +149,12 @@ PortraitImportResultEnum PortraitManager::importPortraitImage(const QString &sou
         return PortraitImportResultEnum::FAILED;
     }
 
-    scheduleDirectoryScan();
+    m_library.rescan();
+    rebuildAvailableFiles();
     return PortraitImportResultEnum::IMPORTED;
 }
 
-void PortraitManager::scanDirectories()
+void PortraitManager::rebuildAvailableFiles()
 {
     for (const QString &path : m_availableFiles) {
         QPixmapCache::remove(path);
@@ -167,81 +162,48 @@ void PortraitManager::scanDirectories()
     m_scaledCache.clear();
     m_warnedMissing.clear();
     m_availableFiles.clear();
-#ifndef Q_OS_WASM
-    const QStringList watchedFiles = m_watcher.files();
-    const QStringList watchedDirectories = m_watcher.directories();
-    if (!watchedFiles.isEmpty()) {
-        m_watcher.removePaths(watchedFiles);
-    }
-    if (!watchedDirectories.isEmpty()) {
-        m_watcher.removePaths(watchedDirectories);
-    }
-#endif
 
-    const QString userPortraitsDir = QDir(getConfig().canvas.resourcesDirectory)
-                                         .filePath(QStringLiteral("portraits"));
-    const QString assetPortraitsDir = QDir(getAssetsPath()).filePath(QStringLiteral("portraits"));
-
-    const QList<QByteArray> supportedFormats = QImageReader::supportedImageFormats();
-    const QSet<QByteArray> formats(supportedFormats.begin(), supportedFormats.end());
-
-    // Scan from highest to lowest priority. The user's resource directory overrides
-    // sideloaded assets, which override built-in Qt resources.
-    const auto scanDirectory = [this, &formats](const QString &path, MAYBE_UNUSED const bool watch) {
-        if (path.isEmpty()) {
-            return;
+    // The library has already applied its priorities (user resources over sideloaded assets
+    // over built-in) for identical names, but names that only match after normalization
+    // ("Bob.png" vs "bob.jpg") still need a deterministic winner: the same priority order,
+    // then the path.
+    const QString resourcesDir = getConfig().canvas.resourcesDirectory;
+    const QString assetsDir = getAssetsPath();
+    const auto rank = [&](const QString &path) {
+        if (!resourcesDir.isEmpty() && path.startsWith(resourcesDir)) {
+            return 0;
         }
-
-        const QDir dir(path);
-        if (!dir.exists()) {
-            return;
+        if (!path.startsWith(QLatin1String(":/")) && path.startsWith(assetsDir)) {
+            return 1;
         }
-
-#ifndef Q_OS_WASM
-        if (watch) {
-            m_watcher.addPath(path);
-            QDirIterator directories(path,
-                                     QDir::Dirs | QDir::NoDotAndDotDot,
-                                     QDirIterator::Subdirectories);
-            while (directories.hasNext()) {
-                m_watcher.addPath(directories.next());
-            }
-        }
-#endif
-
-        QDirIterator it(path, QDir::Files, QDirIterator::Subdirectories);
-        while (it.hasNext()) {
-            const QString filePath = it.next();
-            const QFileInfo info(filePath);
-            if (!formats.contains(info.suffix().toLower().toUtf8())) {
-                continue;
-            }
-
-            const QString key = normalizePortraitName(info.completeBaseName());
-            if (!key.isEmpty() && !m_availableFiles.contains(key)) {
-                m_availableFiles.insert(key, filePath);
-#ifndef Q_OS_WASM
-                if (watch) {
-                    m_watcher.addPath(filePath);
-                }
-#endif
-            }
-        }
+        return 2;
     };
 
-    // Preserve the existing mod-first lookup, then fall back to packaged assets
-    // and finally to any portrait images compiled into the Qt resource system.
-    scanDirectory(userPortraitsDir, true);
-    scanDirectory(assetPortraitsDir, false);
-    scanDirectory(QStringLiteral(":/portraits"), false);
-
-#ifndef Q_OS_WASM
-    if (!QDir(userPortraitsDir).exists()) {
-        m_watcher.addPath(QFileInfo(userPortraitsDir).absolutePath());
+    QList<QString> paths = m_library.listImages(QStringLiteral("portraits")).values();
+    std::sort(paths.begin(), paths.end(), [&](const QString &a, const QString &b) {
+        const int ra = rank(a);
+        const int rb = rank(b);
+        return ra != rb ? ra < rb : a < b;
+    });
+    for (const QString &path : paths) {
+        // wasm lists remote URLs, which can't be decoded from a path yet
+        if (path.contains(QLatin1String("://"))) {
+            continue;
+        }
+        const QString key = normalizePortraitName(QFileInfo(path).completeBaseName());
+        if (key.isEmpty()) {
+            continue;
+        }
+        if (const auto it = m_availableFiles.constFind(key); it != m_availableFiles.constEnd()) {
+            qWarning() << "PortraitManager: ignoring" << path << "because" << it.value()
+                       << "has the same portrait name" << key;
+            continue;
+        }
+        m_availableFiles.insert(key, path);
     }
-#endif
 
-    m_atlas.invalidateAll();
+    // the old slots refer to paths that may no longer exist, so don't let them take layers
+    m_atlas.reset();
     m_slotCache.clear();
     emit sig_portraitsChanged();
 }
@@ -262,6 +224,7 @@ QPixmap PortraitManager::loadFile(const QString &path)
 
 PortraitChoice PortraitManager::resolve(const QString &displayName, const bool bearForm)
 {
+    checkDefaultBearPortrait();
     const auto &config = getConfig();
     const PortraitLookupData data{config.portraits.data(),
                                   config.bearPortraits.data(),
@@ -294,6 +257,7 @@ QPixmap PortraitManager::getPortrait(const QString &displayName, const bool bear
 
 uint32_t PortraitManager::getSlot(const QString &displayName, const bool bearForm)
 {
+    checkDefaultBearPortrait();
     const QString cacheKey
         = QStringLiteral("%1:%2").arg(bearForm ? 1 : 0).arg(portraitOverrideKey(displayName));
     if (const auto it = m_slotCache.constFind(cacheKey); it != m_slotCache.constEnd()) {
@@ -309,6 +273,7 @@ QPixmap PortraitManager::getScaledPortrait(const QString &displayName,
                                            const int size,
                                            const qreal devicePixelRatio)
 {
+    checkDefaultBearPortrait();
     const QString cacheKey = QStringLiteral("%1:%2:%3:%4")
                                  .arg(bearForm ? 1 : 0)
                                  .arg(size)
@@ -336,9 +301,24 @@ void PortraitManager::onChoicesChanged()
     emit sig_portraitsChanged();
 }
 
+void PortraitManager::checkDefaultBearPortrait()
+{
+    const QString &current = getConfig().groupManager.defaultBearPortrait;
+    if (current == m_seenDefaultBearPortrait) {
+        return;
+    }
+    m_seenDefaultBearPortrait = current;
+    m_scaledCache.clear();
+    m_atlas.invalidateAll();
+    m_slotCache.clear();
+    // callers may be in the middle of painting, so let the views know afterwards
+    QMetaObject::invokeMethod(this, &PortraitManager::sig_portraitsChanged, Qt::QueuedConnection);
+}
+
 void PortraitManager::setDefaultBearPortrait(const QString &portraitName)
 {
     setConfig().groupManager.defaultBearPortrait = portraitName;
+    m_seenDefaultBearPortrait = portraitName;
     getConfig().write();
     onChoicesChanged();
 }

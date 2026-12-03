@@ -14,6 +14,7 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 
 class NODISCARD_QOBJECT MediaLibrary final : public QObject
 {
@@ -27,6 +28,7 @@ private:
     QStringList m_audioExtensions;
     QStringList m_imageExtensions;
 
+    QTimer m_rescanTimer; // coalesces bursts of watcher events
     QNetworkAccessManager *m_network = nullptr;
     QSet<QString> m_pendingFetches;
 
@@ -38,14 +40,24 @@ public:
     // Lets callers report "0 images found" hints without duplicating
     // scanDirectories()'s bookkeeping.
     NODISCARD int numImages() const { return static_cast<int>(m_imageFiles.size()); }
+    // Every image found under `subDir` (key is "subDir/relative/name", value is the path).
+    NODISCARD QMap<QString, QString> listImages(const QString &subDir) const;
+
+    // Rescans everything and rewatches the directories, e.g. after a new subdirectory was
+    // created or the resources directory changed. sig_mediaChanged is only emitted if audio
+    // or non-portrait files changed, since it restarts the music.
+    void rescan();
 
     void fetchAsync(const QString &path, std::function<void(const QByteArray &)> callback);
 
 signals:
     void sig_mediaChanged();
+    // some image was added, removed or moved (including portraits)
+    void sig_imagesChanged();
 
 private:
     void scanDirectories();
+    void updateWatchedPaths();
     void scanPath(const QString &path, const QString &rootPath);
     void loadManifest();
     void processManifest(const QByteArray &data, const QString &dir);

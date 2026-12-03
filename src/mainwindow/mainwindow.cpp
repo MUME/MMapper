@@ -149,7 +149,9 @@ MainWindow::MainWindow()
     m_groupManager = new Mmapper2Group(this);
     m_groupManager->setObjectName("GroupManager");
 
-    m_portraitManager = new PortraitManager(this);
+    m_mediaLibrary = new MediaLibrary(this);
+
+    m_portraitManager = new PortraitManager(deref(m_mediaLibrary), this);
     m_portraitManager->setObjectName("PortraitManager");
 
     m_gameObserver = std::make_unique<GameObserver>();
@@ -169,7 +171,6 @@ MainWindow::MainWindow()
         m_pathMachine = pathMachine;
     });
 
-    m_mediaLibrary = new MediaLibrary(this);
     m_audioManager = new AudioManager(deref(m_mediaLibrary), deref(m_gameObserver), this);
 
     // Window -> Side Panels -> Log Panel
