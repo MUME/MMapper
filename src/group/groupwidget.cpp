@@ -427,14 +427,10 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
             return;
         }
         if (dialog.useDefault()) {
-            if (selectingBearPortrait) {
-                setConfig().groupManager.bearPortraitOverrides[charName] = kForceFallback;
-            } else {
-                setConfig().groupManager.portraitOverrides[charName] = kForceFallback;
-            }
+            PortraitManager::setOverride(selectingBearPortrait, charName, kForceFallback);
         } else if (!dialog.selectedPortrait().isEmpty()) {
+            PortraitManager::setOverride(selectingBearPortrait, charName, dialog.selectedPortrait());
             if (selectingBearPortrait) {
-                setConfig().groupManager.bearPortraitOverrides[charName] = dialog.selectedPortrait();
                 const auto answer = QMessageBox::question(
                     this,
                     tr("Default bear portrait"),
@@ -443,14 +439,12 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
                     QMessageBox::No);
                 if (answer == QMessageBox::Yes) {
                     setConfig().groupManager.defaultBearPortrait = dialog.selectedPortrait();
+                    getConfig().write();
                 }
-            } else {
-                setConfig().groupManager.portraitOverrides[charName] = dialog.selectedPortrait();
             }
         } else {
             return;
         }
-        getConfig().write();
         portraitManager().invalidateTextures();
         slot_updateLabels();
         emit sig_characterUpdated(selectedCharacter);
@@ -464,12 +458,9 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
             return;
         }
         const QString charName = selectedCharacter->getDisplayName().trimmed();
-        if (selectedCharacter->isYou() && selectedCharacter->isBearForm()) {
-            setConfig().groupManager.bearPortraitOverrides[charName] = kForceFallback;
-        } else {
-            setConfig().groupManager.portraitOverrides[charName] = kForceFallback;
-        }
-        getConfig().write();
+        PortraitManager::setOverride(selectedCharacter->isYou() && selectedCharacter->isBearForm(),
+                                     charName,
+                                     kForceFallback);
         portraitManager().invalidateTextures();
         slot_updateLabels();
         emit sig_characterUpdated(selectedCharacter);

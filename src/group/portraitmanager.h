@@ -36,6 +36,8 @@ public:
                                                  QString &errorMessage);
     static QString overrideFor(const QString &displayName);
     static QString bearOverrideFor(const QString &displayName);
+    static QString overrideKey(const QString &displayName);
+    static void setOverride(bool bearForm, const QString &displayName, const QString &portraitName);
     MMTextureId textureIdFor(const QString &key, bool bearForm = false); // ← per-portrait cache
     MMTextureId uploadNow(const QString &key, bool bearForm, const QPixmap &px);
     SharedMMTexture textureById(MMTextureId id) const;

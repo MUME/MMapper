@@ -5,6 +5,7 @@
 #include "../display/Textures.h"
 #include "../opengl/OpenGL.h"
 #include "../opengl/OpenGLTypes.h"
+#include "PortraitKey.h"
 
 #include <QDebug>
 #include <QDir>
@@ -32,31 +33,31 @@ static QString normalizeKey(QString key)
     return key;
 }
 
-static QString findOverride(const QMap<QString, QString> &overrides, const QString &displayName)
+QString PortraitManager::overrideKey(const QString &displayName)
 {
-    const QString name = displayName.trimmed();
-    const auto exactMatch = overrides.constFind(name);
-    if (exactMatch != overrides.constEnd()) {
-        return exactMatch.value();
-    }
-    for (auto it = overrides.cbegin(); it != overrides.cend(); ++it) {
-        if (it.key().trimmed().compare(name, Qt::CaseInsensitive) == 0) {
-            return it.value();
-        }
-    }
-    return {};
+    return portraitOverrideKey(displayName);
 }
 
 QString PortraitManager::overrideFor(const QString &displayName)
 {
-    const auto &over = getConfig().groupManager.portraitOverrides;
-    const auto it = over.constFind(displayName.trimmed());
-    return (it != over.constEnd()) ? it.value() : QString();
+    return getConfig().portraits.data().value(overrideKey(displayName)).toString();
 }
 
 QString PortraitManager::bearOverrideFor(const QString &displayName)
 {
-    return findOverride(getConfig().groupManager.bearPortraitOverrides, displayName);
+    return getConfig().bearPortraits.data().value(overrideKey(displayName)).toString();
+}
+
+void PortraitManager::setOverride(const bool bearForm,
+                                  const QString &displayName,
+                                  const QString &portraitName)
+{
+    // persisted immediately, like HotkeyManager, since config is otherwise only saved on exit
+    GroupConfig &group = bearForm ? setConfig().bearPortraits : setConfig().portraits;
+    QVariantMap data = group.data();
+    data[overrideKey(displayName)] = portraitName;
+    group.setData(std::move(data));
+    getConfig().write();
 }
 
 static QString textureCacheKey(const QString &key, const bool bearForm)

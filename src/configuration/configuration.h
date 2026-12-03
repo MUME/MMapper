@@ -323,8 +323,6 @@ public:
         bool showPortraits = false;
         bool showMapPortraits = false;
         int portraitIconSize = 32;
-        QMap<QString, QString> portraitOverrides;
-        QMap<QString, QString> bearPortraitOverrides;
         QString defaultBearPortrait;
 
     private:
@@ -482,6 +480,9 @@ public:
     } findRoomsDialog;
 
     GroupConfig hotkeys;
+    // lowercased character name -> portrait name; see PortraitManager::overrideKey()
+    GroupConfig portraits;
+    GroupConfig bearPortraits;
 
 public:
     DELETE_CTORS_AND_ASSIGN_OPS(Configuration);

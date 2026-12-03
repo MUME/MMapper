@@ -196,6 +196,9 @@ ConstString GRP_FINDROOMS_DIALOG = "FindRooms Dialog";
 ConstString GRP_GENERAL = "General";
 ConstString GRP_GROUP_MANAGER = "Group Manager";
 ConstString GRP_HOTKEYS = "Hotkeys";
+// each GroupConfig owns (and on write, clears) its whole group, so never share one
+ConstString GRP_PORTRAITS = "Portraits";
+ConstString GRP_BEAR_PORTRAITS = "Bear Portraits";
 ConstString GRP_INFOMARKS_DIALOG = "InfoMarks Dialog";
 ConstString GRP_INTEGRATED_MUD_CLIENT = "Integrated Mud Client";
 ConstString GRP_MUME_CLIENT_PROTOCOL = "Mume client protocol";
@@ -208,6 +211,8 @@ ConstString GRP_ROOMEDIT_DIALOG = "RoomEdit Dialog";
 
 Configuration::Configuration()
     : hotkeys(GRP_HOTKEYS)
+    , portraits(GRP_PORTRAITS)
+    , bearPortraits(GRP_BEAR_PORTRAITS)
 {
     read(); // read the settings or set them to the default values
 }
@@ -246,6 +251,10 @@ ConstString KEY_GROUP_NPC_COLOR = "npc color";
 ConstString KEY_GROUP_NPC_COLOR_OVERRIDE = "npc color override";
 ConstString KEY_GROUP_NPC_SORT_BOTTOM = "npc sort bottom";
 ConstString KEY_GROUP_NPC_HIDE = "npc hide";
+ConstString KEY_GROUP_SHOW_PORTRAITS = "show portraits";
+ConstString KEY_GROUP_SHOW_MAP_PORTRAITS = "show map portraits";
+ConstString KEY_GROUP_PORTRAIT_ICON_SIZE = "portrait icon size";
+ConstString KEY_GROUP_DEFAULT_BEAR_PORTRAIT = "default bear portrait";
 ConstString KEY_AUTO_LOG = "Auto log";
 ConstString KEY_AUTO_LOG_ASK_DELETE = "Auto log ask before deleting";
 ConstString KEY_AUTO_LOG_CLEANUP_STRATEGY = "Auto log cleanup strategy";
@@ -526,6 +535,8 @@ NODISCARD static uint16_t sanitizeUint16(const int input, const uint16_t default
         GROUP_CALLBACK(callback, GRP_ROOM_PANEL, roomPanel); \
         GROUP_CALLBACK(callback, GRP_FINDROOMS_DIALOG, findRoomsDialog); \
         GROUP_CALLBACK(callback, GRP_HOTKEYS, hotkeys); \
+        GROUP_CALLBACK(callback, GRP_PORTRAITS, portraits); \
+        GROUP_CALLBACK(callback, GRP_BEAR_PORTRAITS, bearPortraits); \
     } while (false)
 
 void Configuration::read()
@@ -804,23 +815,10 @@ void Configuration::GroupManagerSettings::read(const QSettings &conf)
     npcHide = conf.value(KEY_GROUP_NPC_HIDE, false).toBool();
     npcSortBottom = conf.value(KEY_GROUP_NPC_SORT_BOTTOM, false).toBool();
 
-    // TODO: Replace string keys with KEY_GROUP_* constants for consistency
-    showPortraits = conf.value("group/showPortraits", false).toBool();
-    showMapPortraits = conf.value("group/showMapPortraits", false).toBool();
-    portraitIconSize = conf.value("group/portraitIconSize", 32).toInt();
-
-    portraitOverrides.clear();
-    const QVariantMap overridesMap = conf.value("group/portraitOverrides").toMap();
-    for (auto it = overridesMap.constBegin(); it != overridesMap.constEnd(); ++it) {
-        portraitOverrides.insert(it.key(), it.value().toString());
-    }
-
-    bearPortraitOverrides.clear();
-    const QVariantMap bearOverridesMap = conf.value("group/bearPortraitOverrides").toMap();
-    for (auto it = bearOverridesMap.constBegin(); it != bearOverridesMap.constEnd(); ++it) {
-        bearPortraitOverrides.insert(it.key(), it.value().toString());
-    }
-    defaultBearPortrait = conf.value("group/defaultBearPortrait").toString();
+    showPortraits = conf.value(KEY_GROUP_SHOW_PORTRAITS, false).toBool();
+    showMapPortraits = conf.value(KEY_GROUP_SHOW_MAP_PORTRAITS, false).toBool();
+    portraitIconSize = conf.value(KEY_GROUP_PORTRAIT_ICON_SIZE, 32).toInt();
+    defaultBearPortrait = conf.value(KEY_GROUP_DEFAULT_BEAR_PORTRAIT).toString();
 }
 
 void Configuration::MumeClockSettings::read(const QSettings &conf)
@@ -1018,24 +1016,10 @@ void Configuration::GroupManagerSettings::write(QSettings &conf) const
     conf.setValue(KEY_GROUP_NPC_HIDE, npcHide);
     conf.setValue(KEY_GROUP_NPC_SORT_BOTTOM, npcSortBottom);
 
-    // TODO: Replace string keys with KEY_GROUP_* constants for consistency
-    conf.setValue("group/showPortraits", showPortraits);
-    conf.setValue("group/showMapPortraits", showMapPortraits);
-    conf.setValue("group/portraitIconSize", portraitIconSize);
-
-    QVariantMap overridesMap;
-    for (auto it = portraitOverrides.constBegin(); it != portraitOverrides.constEnd(); ++it) {
-        overridesMap.insert(it.key(), it.value());
-    }
-    conf.setValue("group/portraitOverrides", overridesMap);
-
-    QVariantMap bearOverridesMap;
-    for (auto it = bearPortraitOverrides.constBegin(); it != bearPortraitOverrides.constEnd();
-         ++it) {
-        bearOverridesMap.insert(it.key(), it.value());
-    }
-    conf.setValue("group/bearPortraitOverrides", bearOverridesMap);
-    conf.setValue("group/defaultBearPortrait", defaultBearPortrait);
+    conf.setValue(KEY_GROUP_SHOW_PORTRAITS, showPortraits);
+    conf.setValue(KEY_GROUP_SHOW_MAP_PORTRAITS, showMapPortraits);
+    conf.setValue(KEY_GROUP_PORTRAIT_ICON_SIZE, portraitIconSize);
+    conf.setValue(KEY_GROUP_DEFAULT_BEAR_PORTRAIT, defaultBearPortrait);
 }
 
 void Configuration::MumeClockSettings::write(QSettings &conf) const
