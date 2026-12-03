@@ -28,7 +28,8 @@ private:
     QStringList m_audioExtensions;
     QStringList m_imageExtensions;
 
-    QTimer m_rescanTimer; // coalesces bursts of watcher events
+    QTimer m_rescanTimer;                   // coalesces bursts of watcher events
+    bool m_changedOutsidePortraits = false; // what the pending watcher events touched
     QNetworkAccessManager *m_network = nullptr;
     QSet<QString> m_pendingFetches;
 
@@ -58,6 +59,8 @@ signals:
 private:
     void scanDirectories();
     void updateWatchedPaths();
+    void rescanImpl(bool fromWatcher);
+    void onWatcherEvent(const QString &path);
     void scanPath(const QString &path, const QString &rootPath);
     void loadManifest();
     void processManifest(const QByteArray &data, const QString &dir);

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <utility>
 
 #include <QDebug>
 #include <QDir>
@@ -74,9 +75,12 @@ MediaLibrary::MediaLibrary(QObject *const parent)
     if constexpr (CURRENT_PLATFORM != PlatformEnum::Wasm) {
         updateWatchedPaths();
         m_rescanTimer.setSingleShot(true);
-        connect(&m_rescanTimer, &QTimer::timeout, this, &MediaLibrary::rescan);
-        connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
-            m_rescanTimer.start(100);
+        connect(&m_rescanTimer, &QTimer::timeout, this, [this]() { rescanImpl(true); });
+        connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &p) {
+            onWatcherEvent(p);
+        });
+        connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &p) {
+            onWatcherEvent(p);
         });
     }
 }
@@ -84,7 +88,7 @@ MediaLibrary::MediaLibrary(QObject *const parent)
 void MediaLibrary::updateWatchedPaths()
 {
     if constexpr (CURRENT_PLATFORM != PlatformEnum::Wasm) {
-        const QStringList oldPaths = m_watcher.directories();
+        const QStringList oldPaths = m_watcher.directories() + m_watcher.files();
         if (!oldPaths.isEmpty()) {
             m_watcher.removePaths(oldPaths);
         }
@@ -113,6 +117,11 @@ void MediaLibrary::updateWatchedPaths()
         for (const QString &sub : kSubDirs) {
             addTree(resourcesDir + "/" + sub);
         }
+        // a portrait can be replaced in place, which doesn't change its directory
+        QDirIterator files(resourcesDir + "/portraits", QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            m_watcher.addPath(files.next());
+        }
         // so that a directory created later is noticed (until it exists, nothing else would be)
         const bool anyMissing = std::any_of(kSubDirs.begin(),
                                             kSubDirs.end(),
@@ -125,8 +134,24 @@ void MediaLibrary::updateWatchedPaths()
     }
 }
 
+void MediaLibrary::onWatcherEvent(const QString &path)
+{
+    const bool isPortrait = path.endsWith(QLatin1String("/portraits"))
+                            || path.contains(QLatin1String("/portraits/"));
+    m_changedOutsidePortraits |= !isPortrait;
+    m_rescanTimer.start(100);
+}
+
 void MediaLibrary::rescan()
 {
+    rescanImpl(false);
+}
+
+// A watcher event can mean a file was replaced under the same name, which the name->path
+// maps can't show, so those always notify; explicit rescans only notify about differences.
+void MediaLibrary::rescanImpl(const bool fromWatcher)
+{
+    const bool changedOutsidePortraits = std::exchange(m_changedOutsidePortraits, false);
     const auto oldAudio = m_audioFiles;
     const auto oldImages = m_imageFiles;
     scanDirectories();
@@ -138,10 +163,11 @@ void MediaLibrary::rescan()
         }
         return files;
     };
-    if (oldImages != m_imageFiles) {
+    if (fromWatcher || oldImages != m_imageFiles) {
         emit sig_imagesChanged();
     }
-    if (oldAudio != m_audioFiles || withoutPortraits(oldImages) != withoutPortraits(m_imageFiles)) {
+    if ((fromWatcher && changedOutsidePortraits) || oldAudio != m_audioFiles
+        || withoutPortraits(oldImages) != withoutPortraits(m_imageFiles)) {
         emit sig_mediaChanged();
     }
 }
