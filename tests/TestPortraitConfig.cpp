@@ -205,11 +205,44 @@ void TestPortraitConfig::atlasUploadTest()
     QVERIFY(!atlas.takePendingUpload().has_value());
 
     // files changed on disk: everything is read and uploaded again, nothing reallocated
+    savePng(dir, "a.png", 32, 32, Qt::yellow);
     atlas.invalidateAll();
     auto fourth = atlas.takePendingUpload();
     QVERIFY(fourth.has_value());
     QVERIFY(!fourth->resized);
     QCOMPARE(fourth->images.size(), size_t{3});
+    for (const auto &[layer, image] : fourth->images) {
+        if (layer == static_cast<int>(slotA)) {
+            // the new pixels, not the cached ones
+            QCOMPARE(image.pixelColor(PortraitAtlas::CELL / 2, PortraitAtlas::CELL / 2),
+                     QColor(Qt::yellow));
+        }
+    }
+}
+
+void TestPortraitConfig::atlasResetTest()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+
+    // portraits that were removed must not keep using up layers across rescans
+    PortraitAtlas atlas(/*maxLayers=*/PortraitAtlas::MIN_LAYERS);
+    for (int round = 0; round < 3; ++round) {
+        atlas.reset();
+        QCOMPARE(atlas.getNumSlots(), 1);
+        for (int i = 0; i < PortraitAtlas::MIN_LAYERS - 1; ++i) {
+            const QString path = savePng(dir, QString("r%1_%2.png").arg(round).arg(i), 4, 4, Qt::red);
+            QVERIFY(atlas.slotFor(path) != PortraitAtlas::FALLBACK_SLOT);
+        }
+        QCOMPARE(atlas.getNumSlots(), PortraitAtlas::MIN_LAYERS);
+    }
+
+    // after a reset the texture is rebuilt from scratch with everything in use
+    atlas.reset();
+    auto upload = atlas.takePendingUpload();
+    QVERIFY(upload.has_value());
+    QVERIFY(upload->resized);
+    QCOMPARE(upload->images.size(), size_t{1});
 }
 
 void TestPortraitConfig::atlasLimitsTest()

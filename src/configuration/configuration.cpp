@@ -807,6 +807,19 @@ void Configuration::PathMachineSettings::read(const QSettings &conf)
     matchingTolerance = utils::clampNonNegative(conf.value(KEY_ROOM_MATCHING_TOLERANCE, 8).toInt());
 }
 
+namespace {
+NODISCARD int nearestPortraitSize(const int requested)
+{
+    int best = Configuration::GroupManagerSettings::PORTRAIT_SIZES.front();
+    for (const int size : Configuration::GroupManagerSettings::PORTRAIT_SIZES) {
+        if (std::abs(size - requested) < std::abs(best - requested)) {
+            best = size;
+        }
+    }
+    return best;
+}
+} // namespace
+
 void Configuration::GroupManagerSettings::read(const QSettings &conf)
 {
     color = QColor(conf.value(KEY_GROUP_YOUR_COLOR, "#FFFF00").toString());
@@ -817,7 +830,8 @@ void Configuration::GroupManagerSettings::read(const QSettings &conf)
 
     showPortraits = conf.value(KEY_GROUP_SHOW_PORTRAITS, false).toBool();
     showMapPortraits = conf.value(KEY_GROUP_SHOW_MAP_PORTRAITS, false).toBool();
-    portraitSize = conf.value(KEY_GROUP_PORTRAIT_SIZE, 32).toInt();
+    // a hand-edited or imported config may hold a size that isn't offered; use the nearest one
+    portraitSize = nearestPortraitSize(conf.value(KEY_GROUP_PORTRAIT_SIZE, 32).toInt());
     defaultBearPortrait = conf.value(KEY_GROUP_DEFAULT_BEAR_PORTRAIT).toString();
 }
 

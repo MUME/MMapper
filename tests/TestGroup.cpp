@@ -149,6 +149,7 @@ void TestGroup::bearFormTest()
 
     // a Char.Name creates "you", who starts out in normal form
     send(GmcpMessageTypeEnum::CHAR_NAME, R"({"name":"Beorn"})");
+    QVERIFY(group.getSelfIfExists() != nullptr);
     QVERIFY(!isBear());
 
     // Char.StatusVars can be partial: without a race, the form doesn't change

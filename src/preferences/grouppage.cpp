@@ -52,7 +52,7 @@ GroupPage::GroupPage(QWidget *const parent)
         emit sig_groupSettingsChanged();
     });
 
-    for (const int size : {16, 32, 48, 64}) {
+    for (const int size : Configuration::GroupManagerSettings::PORTRAIT_SIZES) {
         ui->portraitSizeComboBox->addItem(tr("%1 px").arg(size), size);
     }
     connect(ui->portraitSizeComboBox,
@@ -95,17 +95,10 @@ void GroupPage::slot_loadConfig()
     ui->showMapPortraitsCheckBox->setChecked(settings.showMapPortraits);
     // block signals so loading doesn't write the value straight back
     const QSignalBlocker blocker(ui->portraitSizeComboBox);
-    // a hand-edited config may hold a size that isn't listed; show the nearest one
-    int portraitSizeIndex = 0;
-    int bestDistance = std::numeric_limits<int>::max();
-    for (int i = 0; i < ui->portraitSizeComboBox->count(); ++i) {
-        const int distance = std::abs(ui->portraitSizeComboBox->itemData(i).toInt()
-                                      - settings.portraitSize);
-        if (distance < bestDistance) {
-            bestDistance = distance;
-            portraitSizeIndex = i;
-        }
-    }
+    // read() already snapped the saved size to one of the listed values
+    const int portraitSizeIndex = std::max(0,
+                                           ui->portraitSizeComboBox->findData(
+                                               settings.portraitSize));
     ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);
 }
 

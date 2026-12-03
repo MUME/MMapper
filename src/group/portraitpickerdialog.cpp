@@ -190,15 +190,13 @@ void PortraitPickerDialog::importFile(const QString &sourcePath)
         return;
     }
 
-    QSize imageSize = reader.size();
-    if (!imageSize.isValid()) {
-        const QImage image = reader.read();
-        if (image.isNull()) {
-            mmqt::showWarning(this, tr("Cannot Read Image"), unreadable);
-            return;
-        }
-        imageSize = image.size();
+    // a damaged file can have a readable header, so always decode it before offering it
+    const QImage image = reader.read();
+    if (image.isNull()) {
+        mmqt::showWarning(this, tr("Cannot Read Image"), unreadable);
+        return;
     }
+    const QSize imageSize = image.size();
 
     if (imageSize.width() != imageSize.height()) {
         askYesNo(this,

@@ -314,7 +314,7 @@ void CharacterBatch::CharFakeGL::drawBox(const Coordinate coord,
                                                             const glm::vec2 &uv) {
             const auto tmp = mtx * glm::vec4(roomPos, 0.f, 1.f);
             m_charPortraitQuads.emplace_back(portraitColor,
-                                             glm::vec3{uv, 0.f},
+                                             glm::vec3{uv, layer},
                                              glm::vec3{tmp / tmp.w});
         };
 

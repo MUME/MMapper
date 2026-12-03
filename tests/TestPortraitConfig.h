@@ -22,4 +22,5 @@ private Q_SLOTS:
     static void atlasSlotsTest();
     static void atlasUploadTest();
     static void atlasLimitsTest();
+    static void atlasResetTest();
 };
