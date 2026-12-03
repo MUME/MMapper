@@ -233,12 +233,18 @@ add_test(NAME TestGlobal COMMAND TestGlobal)
 set(group_SRCS
         ../src/group/CGroupChar.cpp
         ../src/group/CGroupChar.h
+        ../src/group/ColorGenerator.cpp
+        ../src/group/ColorGenerator.h
+        ../src/group/GroupManagerApi.cpp
+        ../src/group/GroupManagerApi.h
         ../src/group/GroupModel.cpp
         ../src/group/GroupModel.h
         ../src/group/enums.cpp
         ../src/group/enums.h
         ../src/group/mmapper2character.cpp
         ../src/group/mmapper2character.h
+        ../src/group/mmapper2group.cpp
+        ../src/group/mmapper2group.h
 )
 set(TestGroup_SRCS ${group_SRCS} TestGroup.cpp)
 add_executable(TestGroup ${TestGroup_SRCS})

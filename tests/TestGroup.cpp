@@ -7,6 +7,8 @@
 #include "../src/group/CGroupChar.h"
 #include "../src/group/GroupModel.h"
 #include "../src/group/enums.h"
+#include "../src/group/mmapper2group.h"
+#include "../src/proxy/GmcpMessage.h"
 
 #include <QDebug>
 #include <QtTest/QtTest>
@@ -128,6 +130,41 @@ void TestGroup::moveRowTest()
     QCOMPARE(model.getCharacter(0)->getId(), GroupId{2});
     QCOMPARE(model.getCharacter(1)->getId(), GroupId{1});
     QCOMPARE(model.getCharacter(2)->getId(), GroupId{3});
+}
+
+void TestGroup::bearFormTest()
+{
+    Mmapper2Group group{nullptr};
+    const auto send = [&group](const GmcpMessageTypeEnum type, const char *json) {
+        group.slot_parseGmcpInput(GmcpMessage{type, GmcpJson{std::string{json}}});
+    };
+    const auto isBear = [&group]() -> bool {
+        for (const auto &character : group.selectAll()) {
+            if (character->isYou()) {
+                return character->isBearForm();
+            }
+        }
+        return false;
+    };
+
+    // a Char.Name creates "you", who starts out in normal form
+    send(GmcpMessageTypeEnum::CHAR_NAME, R"({"name":"Beorn"})");
+    QVERIFY(!isBear());
+
+    // Char.StatusVars can be partial: without a race, the form doesn't change
+    send(GmcpMessageTypeEnum::CHAR_STATUSVARS, R"({"name":"Beorn"})");
+    QVERIFY(!isBear());
+
+    send(GmcpMessageTypeEnum::CHAR_STATUSVARS, R"({"race":"Bear"})");
+    QVERIFY(isBear());
+
+    // a partial update again: still a bear
+    send(GmcpMessageTypeEnum::CHAR_STATUSVARS, R"({"name":"Beorn"})");
+    QVERIFY(isBear());
+
+    // any other race is not bear form
+    send(GmcpMessageTypeEnum::CHAR_STATUSVARS, R"({"race":"Human"})");
+    QVERIFY(!isBear());
 }
 
 QTEST_MAIN(TestGroup)
