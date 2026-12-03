@@ -62,7 +62,7 @@ PortraitPickerDialog::PortraitPickerDialog(const QMap<QString, QString> &availab
     m_selectedName->setWordWrap(true);
     previewLayout->addWidget(m_selectedName);
 
-    auto *importButton = new QPushButton(tr("Import New Image"), this);
+    auto *importButton = new QPushButton(tr("Import Portrait…"), this);
     auto *cancelButton = new QPushButton(tr("Cancel"), this);
     auto *selectButton = new QPushButton(tr("Select"), this);
     importButton->setMinimumHeight(44);

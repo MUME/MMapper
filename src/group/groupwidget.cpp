@@ -154,10 +154,15 @@ void GroupDelegate::paint(QPainter *const pPainter,
             selectColor.setAlpha(60);
             painter.fillRect(rect, selectColor);
         }
-        const QPixmap portrait = portraitManager().getPortrait(character->getDisplayName(),
-                                                               character->isBearForm());
+        const QPixmap portrait = portraitManager().getScaledPortrait(character->getDisplayName(),
+                                                                     character->isBearForm(),
+                                                                     std::min(rect.width(),
+                                                                              rect.height()));
         if (!portrait.isNull()) {
-            QIcon(portrait).paint(&painter, rect, Qt::AlignCenter);
+            const QSize sz = portrait.deviceIndependentSize().toSize();
+            painter.drawPixmap(rect.x() + (rect.width() - sz.width()) / 2,
+                               rect.y() + (rect.height() - sz.height()) / 2,
+                               portrait);
         }
         return;
     }
@@ -306,7 +311,7 @@ QSize GroupDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIn
     if (index.data().canConvert<GroupStateData>()) {
         GroupStateData stateData = qvariant_cast<GroupStateData>(index.data());
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        const int rowHeight = std::max(getConfig().groupManager.portraitIconSize,
+        const int rowHeight = std::max(getConfig().groupManager.portraitSize,
                                        option.fontMetrics.height() + 4);
         size.setWidth(size.width() / 2 + stateData.getWidthForHeight(rowHeight));
         return size;
@@ -314,7 +319,7 @@ QSize GroupDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIn
 
     const auto column = static_cast<ColumnTypeEnum>(index.column());
     if (column == ColumnTypeEnum::CHARACTER_PORTRAIT) {
-        const int portraitSize = getConfig().groupManager.portraitIconSize;
+        const int portraitSize = getConfig().groupManager.portraitSize;
         QSize size = QStyledItemDelegate::sizeHint(option, index);
         size.setWidth(std::max(size.width(), portraitSize));
         size.setHeight(std::max(size.height(), portraitSize));
@@ -411,7 +416,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         }
     });
 
-    m_setPortrait = new QAction(QIcon(":/icons/group-set-icon.png"), tr("Set &Portrait…"), this);
+    m_setPortrait = new QAction(QIcon(":/icons/group-set-portrait.png"), tr("Set &Portrait…"), this);
     connect(m_setPortrait, &QAction::triggered, this, [this]() {
         if (!selectedCharacter) {
             return;
@@ -438,19 +443,15 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
                     QMessageBox::Yes | QMessageBox::No,
                     QMessageBox::No);
                 if (answer == QMessageBox::Yes) {
-                    setConfig().groupManager.defaultBearPortrait = dialog.selectedPortrait();
-                    getConfig().write();
+                    portraitManager().setDefaultBearPortrait(dialog.selectedPortrait());
                 }
             }
         } else {
             return;
         }
-        portraitManager().invalidateTextures();
-        slot_updateLabels();
-        emit sig_characterUpdated(selectedCharacter);
     });
 
-    m_useDefaultPortrait = new QAction(QIcon(":/icons/group-clear-icon.png"),
+    m_useDefaultPortrait = new QAction(QIcon(":/icons/group-clear-portrait.png"),
                                        tr("&Use default portrait"),
                                        this);
     connect(m_useDefaultPortrait, &QAction::triggered, this, [this]() {
@@ -461,9 +462,6 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         PortraitManager::setOverride(selectedCharacter->isYou() && selectedCharacter->isBearForm(),
                                      charName,
                                      kForceFallback);
-        portraitManager().invalidateTextures();
-        slot_updateLabels();
-        emit sig_characterUpdated(selectedCharacter);
     });
 
     connect(m_table, &QAbstractItemView::clicked, this, [this](const QModelIndex &proxyIndex) {
@@ -543,10 +541,10 @@ void GroupWidget::updateColumnVisibility()
 
 void GroupWidget::updatePortraitSizing()
 {
-    const int iconSize = getConfig().groupManager.portraitIconSize;
-    m_table->setIconSize(QSize(iconSize, iconSize));
+    const int portraitSize = getConfig().groupManager.portraitSize;
+    m_table->setIconSize(QSize(portraitSize, portraitSize));
     m_table->verticalHeader()->setDefaultSectionSize(
-        std::max(iconSize, m_table->fontMetrics().height() + 4));
+        std::max(portraitSize, m_table->fontMetrics().height() + 4));
     m_table->resizeRowsToContents();
     m_table->resizeColumnToContents(static_cast<int>(ColumnTypeEnum::CHARACTER_PORTRAIT));
     m_table->resizeColumnToContents(static_cast<int>(ColumnTypeEnum::STATE));
@@ -561,6 +559,8 @@ void GroupWidget::slot_groupSettingsChanged()
 
 void GroupWidget::slot_portraitsChanged()
 {
+    // only the portrait column changes, so keep selection and drag state intact
+    deref(m_model).refreshPortraits();
     m_table->viewport()->update();
 }
 
@@ -625,9 +625,4 @@ void GroupWidget::slot_onGroupReset(const GroupVector &newCharacterList)
     deref(m_model).setCharacters(newCharacterList);
     updatePortraitSizing();
     updatePulseTimer();
-}
-
-void GroupWidget::slot_updateLabels()
-{
-    deref(m_model).resetModel();
 }

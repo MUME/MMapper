@@ -253,7 +253,7 @@ ConstString KEY_GROUP_NPC_SORT_BOTTOM = "npc sort bottom";
 ConstString KEY_GROUP_NPC_HIDE = "npc hide";
 ConstString KEY_GROUP_SHOW_PORTRAITS = "show portraits";
 ConstString KEY_GROUP_SHOW_MAP_PORTRAITS = "show map portraits";
-ConstString KEY_GROUP_PORTRAIT_ICON_SIZE = "portrait icon size";
+ConstString KEY_GROUP_PORTRAIT_SIZE = "portrait size";
 ConstString KEY_GROUP_DEFAULT_BEAR_PORTRAIT = "default bear portrait";
 ConstString KEY_AUTO_LOG = "Auto log";
 ConstString KEY_AUTO_LOG_ASK_DELETE = "Auto log ask before deleting";
@@ -817,7 +817,7 @@ void Configuration::GroupManagerSettings::read(const QSettings &conf)
 
     showPortraits = conf.value(KEY_GROUP_SHOW_PORTRAITS, false).toBool();
     showMapPortraits = conf.value(KEY_GROUP_SHOW_MAP_PORTRAITS, false).toBool();
-    portraitIconSize = conf.value(KEY_GROUP_PORTRAIT_ICON_SIZE, 32).toInt();
+    portraitSize = conf.value(KEY_GROUP_PORTRAIT_SIZE, 32).toInt();
     defaultBearPortrait = conf.value(KEY_GROUP_DEFAULT_BEAR_PORTRAIT).toString();
 }
 
@@ -1018,7 +1018,7 @@ void Configuration::GroupManagerSettings::write(QSettings &conf) const
 
     conf.setValue(KEY_GROUP_SHOW_PORTRAITS, showPortraits);
     conf.setValue(KEY_GROUP_SHOW_MAP_PORTRAITS, showMapPortraits);
-    conf.setValue(KEY_GROUP_PORTRAIT_ICON_SIZE, portraitIconSize);
+    conf.setValue(KEY_GROUP_PORTRAIT_SIZE, portraitSize);
     conf.setValue(KEY_GROUP_DEFAULT_BEAR_PORTRAIT, defaultBearPortrait);
 }
 

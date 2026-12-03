@@ -322,7 +322,7 @@ public:
         bool npcHide = false;
         bool showPortraits = false;
         bool showMapPortraits = false;
-        int portraitIconSize = 32;
+        int portraitSize = 32;
         QString defaultBearPortrait;
 
     private:

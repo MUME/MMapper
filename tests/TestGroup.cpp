@@ -51,7 +51,8 @@ void TestGroup::roleNamesTest()
                                  "roomName",
                                  "isYou",
                                  "isNpc",
-                                 "canCenter"}) {
+                                 "canCenter",
+                                 "portrait"}) {
         QVERIFY2(names.contains(QByteArray(expected)), expected);
     }
 }
@@ -85,6 +86,11 @@ void TestGroup::characterRoleDataTest()
     QCOMPARE(base.data(idx, GroupModel::ManaTextRole).toString(), QStringLiteral("--"));
     QVERIFY(!base.data(idx, GroupModel::HpTextRole).toString().isEmpty());
     QVERIFY(!base.data(idx, GroupModel::StateIconsRole).toStringList().isEmpty());
+
+    // the portrait role is a URL keyed by the lowercased name and form
+    character->setName(CharacterName{std::string{"Bob/Smith"}});
+    QCOMPARE(base.data(idx, GroupModel::PortraitRole).toString(),
+             QStringLiteral("image://groupicons/portrait/std/bob_smith"));
 
     // anyMana stays false since the only character has no mana pool.
     QVERIFY(!model.getAnyMana());

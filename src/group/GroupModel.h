@@ -87,6 +87,9 @@ static_assert(GROUP_COLUMN_COUNT == static_cast<int>(ColumnTypeEnum::ROOM_NAME) 
 // GroupImageCache's invert condition: mmqt::textColor(charColor) == Qt::white.
 // <lowercase-enum-name> is the same "lower_case" token used by
 // Filenames.cpp's getFilenameSuffix() (e.g. "standing", "sanctuary").
+//
+// Role URL scheme for the "portrait" role (Role::PortraitRole), see PortraitKey.h:
+//   image://groupicons/portrait/<std|bear>/<lowercased character name>
 class NODISCARD_QOBJECT GroupModel final : public QAbstractTableModel
 {
     Q_OBJECT
@@ -117,6 +120,7 @@ public:
         IsYouRole,
         IsNpcRole,
         CanCenterRole,
+        PortraitRole,
     };
 
 private:
@@ -138,6 +142,8 @@ public:
     void removeCharacterById(GroupId charId);
     void updateCharacter(const SharedGroupChar &updatedCharacter);
     void resetModel();
+    // the portrait images (not the characters) changed
+    void refreshPortraits();
 
 public:
     // True when at least one character has (or has had) mana; recomputed on

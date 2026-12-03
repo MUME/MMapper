@@ -17,4 +17,6 @@ public:
 private Q_SLOTS:
     static void keyNormalizationTest();
     static void groupConfigRoundTripTest();
+    static void resolverTest();
+    static void urlTest();
 };

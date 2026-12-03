@@ -22,32 +22,6 @@ namespace {
 PortraitManager *g_portraitManager = nullptr;
 }
 
-const QString kForceFallback(QStringLiteral("__force_fallback__"));
-
-static QString normalizeKey(QString key)
-{
-    static const QRegularExpression nonWordReg(QStringLiteral("[^a-z0-9_]+"));
-
-    key = key.toLower();
-    key.replace(nonWordReg, QStringLiteral("_"));
-    return key;
-}
-
-QString PortraitManager::overrideKey(const QString &displayName)
-{
-    return portraitOverrideKey(displayName);
-}
-
-QString PortraitManager::overrideFor(const QString &displayName)
-{
-    return getConfig().portraits.data().value(overrideKey(displayName)).toString();
-}
-
-QString PortraitManager::bearOverrideFor(const QString &displayName)
-{
-    return getConfig().bearPortraits.data().value(overrideKey(displayName)).toString();
-}
-
 void PortraitManager::setOverride(const bool bearForm,
                                   const QString &displayName,
                                   const QString &portraitName)
@@ -55,7 +29,7 @@ void PortraitManager::setOverride(const bool bearForm,
     // persisted immediately, like HotkeyManager, since config is otherwise only saved on exit
     GroupConfig &group = bearForm ? setConfig().bearPortraits : setConfig().portraits;
     QVariantMap data = group.data();
-    data[overrideKey(displayName)] = portraitName;
+    data[portraitOverrideKey(displayName)] = portraitName;
     group.setData(std::move(data));
     getConfig().write();
 }
@@ -100,6 +74,10 @@ PortraitManager::PortraitManager(QObject *parent)
     : QObject(parent)
 {
     g_portraitManager = this;
+    // any change to the saved choices (from anywhere) refreshes every view
+    setConfig().portraits.registerChangeCallback(m_configLifetime, [this]() { onChoicesChanged(); });
+    setConfig().bearPortraits.registerChangeCallback(m_configLifetime,
+                                                     [this]() { onChoicesChanged(); });
     scanDirectories();
 
     m_rescanTimer.setSingleShot(true);
@@ -165,7 +143,7 @@ PortraitImportResultEnum PortraitManager::importPortraitImage(const QString &sou
         return PortraitImportResultEnum::ALREADY_EXISTS;
     }
 
-    const auto existingPortrait = m_availableFiles.constFind(normalizeKey(portraitName));
+    const auto existingPortrait = m_availableFiles.constFind(normalizePortraitName(portraitName));
     if (existingPortrait != m_availableFiles.cend()) {
         const QFileInfo existingInfo(existingPortrait.value());
         const QString existingPath = existingInfo.absoluteFilePath();
@@ -230,10 +208,8 @@ void PortraitManager::scanDirectories()
     for (const QString &path : m_availableFiles) {
         QPixmapCache::remove(path);
     }
-    for (const QString &path : m_portraitPathCache) {
-        QPixmapCache::remove(path);
-    }
-    m_portraitPathCache.clear();
+    m_scaledCache.clear();
+    m_warnedMissing.clear();
     m_availableFiles.clear();
     const QStringList watchedFiles = m_watcher.files();
     const QStringList watchedDirectories = m_watcher.directories();
@@ -281,7 +257,7 @@ void PortraitManager::scanDirectories()
                 continue;
             }
 
-            const QString key = normalizeKey(info.completeBaseName());
+            const QString key = normalizePortraitName(info.completeBaseName());
             if (!key.isEmpty() && !m_availableFiles.contains(key)) {
                 m_availableFiles.insert(key, filePath);
                 if (watch) {
@@ -305,96 +281,78 @@ void PortraitManager::scanDirectories()
     emit sig_portraitsChanged();
 }
 
-QPixmap PortraitManager::loadPortrait(const QString &lookup)
+QPixmap PortraitManager::loadFile(const QString &path)
 {
-    QString resolvedKey = normalizeKey(lookup);
-    if (resolvedKey.isEmpty()) {
-        resolvedKey = QStringLiteral("blank_character");
+    QPixmap pix;
+    if (QPixmapCache::find(path, &pix)) {
+        return pix;
     }
-
-    if (m_portraitPathCache.contains(resolvedKey)) {
-        QString path = m_portraitPathCache[resolvedKey];
-        QPixmap cached;
-        if (QPixmapCache::find(path, &cached)) {
-            return cached;
-        }
-        QPixmap pix;
-        if (pix.load(path)) {
-            QPixmapCache::insert(path, pix);
-            return pix;
-        }
-        qWarning() << "PortraitManager: Cached path was invalid:" << path;
+    if (pix.load(path)) {
+        QPixmapCache::insert(path, pix);
+        return pix;
     }
-
-    const auto availableIt = m_availableFiles.constFind(resolvedKey);
-    if (availableIt != m_availableFiles.cend()) {
-        const QString &path = availableIt.value();
-
-        m_portraitPathCache[resolvedKey] = path;
-
-        QPixmap cached;
-        if (QPixmapCache::find(path, &cached)) {
-            return cached;
-        }
-
-        QPixmap pix;
-        if (pix.load(path)) {
-            QPixmapCache::insert(path, pix);
-            return pix;
-        } else {
-            qWarning() << "PortraitManager: Failed to load image from path:" << path;
-        }
-    } else {
-        return {};
-    }
-
+    qWarning() << "PortraitManager: failed to load image from path:" << path;
     return {};
 }
 
-QPixmap PortraitManager::getPortrait(const QString &key, const bool bearForm)
+QPixmap PortraitManager::getPortrait(const QString &displayName, const bool bearForm)
 {
     if (m_fallbackPixmap.isNull()) {
         m_fallbackPixmap.load(":/pixmaps/char-room-sel.png");
     }
 
-    if (key == kForceFallback) {
-        return m_fallbackPixmap;
-    }
+    const auto &config = getConfig();
+    const PortraitLookupData data{config.portraits.data(),
+                                  config.bearPortraits.data(),
+                                  config.groupManager.defaultBearPortrait,
+                                  m_availableFiles};
+    const PortraitChoice choice = resolvePortrait(data, displayName, bearForm);
 
-    if (bearForm) {
-        const QString bearOverride = bearOverrideFor(key);
-        if (!bearOverride.isEmpty() && bearOverride != kForceFallback) {
-            if (QPixmap selected = loadPortrait(bearOverride); !selected.isNull()) {
-                return selected;
-            }
+    if (!choice.path.isEmpty()) {
+        if (QPixmap pix = loadFile(choice.path); !pix.isNull()) {
+            return pix;
         }
-
-        const QString defaultBearName = getConfig().groupManager.defaultBearPortrait;
-        if (!defaultBearName.isEmpty()) {
-            if (QPixmap defaultBear = loadPortrait(defaultBearName); !defaultBear.isNull()) {
-                return defaultBear;
-            }
+    } else if (choice.missing) {
+        // only once per name until the next rescan, since this is called while painting
+        if (!m_warnedMissing.contains(displayName)) {
+            m_warnedMissing.insert(displayName);
+            qInfo() << "PortraitManager: no portrait found for" << displayName;
         }
-        if (QPixmap builtInBear = loadPortrait(QStringLiteral("Bear-M")); !builtInBear.isNull()) {
-            return builtInBear;
-        }
-
-        // Keep self visible even if neither the selected image nor Bear-M.png is available.
-        return getPortrait(key, false);
     }
-
-    const QString portraitOverride = overrideFor(key);
-    if (portraitOverride == kForceFallback) {
-        return m_fallbackPixmap;
-    }
-
-    const QString lookup = portraitOverride.isEmpty() ? key : portraitOverride;
-    if (QPixmap portrait = loadPortrait(lookup); !portrait.isNull()) {
-        return portrait;
-    }
-
-    qWarning() << "PortraitManager: No match found for key:" << normalizeKey(lookup);
     return m_fallbackPixmap;
+}
+
+QPixmap PortraitManager::getScaledPortrait(const QString &displayName,
+                                           const bool bearForm,
+                                           const int size)
+{
+    const QString cacheKey = QStringLiteral("%1:%2:%3")
+                                 .arg(bearForm ? 1 : 0)
+                                 .arg(size)
+                                 .arg(portraitOverrideKey(displayName));
+    if (const auto it = m_scaledCache.constFind(cacheKey); it != m_scaledCache.constEnd()) {
+        return it.value();
+    }
+    QPixmap scaled = getPortrait(displayName, bearForm);
+    if (!scaled.isNull() && size > 0) {
+        scaled = scaled.scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
+    m_scaledCache.insert(cacheKey, scaled);
+    return scaled;
+}
+
+void PortraitManager::onChoicesChanged()
+{
+    m_scaledCache.clear();
+    m_pendingTextureChanges = true;
+    emit sig_portraitsChanged();
+}
+
+void PortraitManager::setDefaultBearPortrait(const QString &portraitName)
+{
+    setConfig().groupManager.defaultBearPortrait = portraitName;
+    getConfig().write();
+    onChoicesChanged();
 }
 
 PortraitManager &portraitManager()

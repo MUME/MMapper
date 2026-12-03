@@ -201,9 +201,6 @@ MainWindow::MainWindow()
         dock->setWidget(w);
         connect(w, &GroupWidget::sig_center, m_mapWindow, &MapWindow::slot_centerOnWorldPos);
         auto *const canvas = getCanvas();
-        connect(w, &GroupWidget::sig_characterUpdated, canvas, [canvas](SharedGroupChar) {
-            canvas->slot_requestUpdate();
-        });
         connect(&portraitManager(),
                 &PortraitManager::sig_portraitsChanged,
                 w,

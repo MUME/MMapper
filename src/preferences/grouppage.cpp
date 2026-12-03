@@ -48,8 +48,7 @@ GroupPage::GroupPage(QWidget *const parent)
         emit sig_groupSettingsChanged();
     });
 
-    const QString portraitSizeText = QString::number(getConfig().groupManager.portraitIconSize)
-                                     + " px";
+    const QString portraitSizeText = QString::number(getConfig().groupManager.portraitSize) + " px";
     const int portraitSizeIndex = ui->portraitSizeComboBox->findText(portraitSizeText);
     if (portraitSizeIndex >= 0) {
         ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);
@@ -60,7 +59,7 @@ GroupPage::GroupPage(QWidget *const parent)
             this,
             [this](const QString &txt) {
                 const int value = txt.section(' ', 0, 0).toInt();
-                setConfig().groupManager.portraitIconSize = value;
+                setConfig().groupManager.portraitSize = value;
                 emit sig_groupSettingsChanged();
             });
 
@@ -91,7 +90,7 @@ void GroupPage::slot_loadConfig()
 
     ui->showPortraitsCheckBox->setChecked(settings.showPortraits);
     ui->showMapPortraitsCheckBox->setChecked(settings.showMapPortraits);
-    const QString portraitSizeText = QString::number(settings.portraitIconSize) + " px";
+    const QString portraitSizeText = QString::number(settings.portraitSize) + " px";
     const int portraitSizeIndex = ui->portraitSizeComboBox->findText(portraitSizeText);
     if (portraitSizeIndex >= 0) {
         ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);

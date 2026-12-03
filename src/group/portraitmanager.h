@@ -1,7 +1,10 @@
-#ifndef PORTRAITMANAGER_H
-#define PORTRAITMANAGER_H
+#pragma once
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 The MMapper Authors
 
+#include "../global/ChangeMonitor.h"
 #include "../opengl/OpenGLTypes.h" // MMTextureId forward-declared here
+#include "PortraitKey.h"
 
 #include <memory>
 
@@ -10,6 +13,7 @@
 #include <QMap>
 #include <QObject>
 #include <QPixmap>
+#include <QSet>
 #include <QString>
 #include <QTimer>
 #include <QVector>
@@ -28,15 +32,16 @@ public:
     explicit PortraitManager(QObject *parent = nullptr);
     ~PortraitManager() final;
 
-    QPixmap getPortrait(const QString &key, bool bearForm = false);
+    // full-size image (for the map's GL texture)
+    QPixmap getPortrait(const QString &displayName, bool bearForm = false);
+    // image scaled to fit a square (for the group table); cached
+    QPixmap getScaledPortrait(const QString &displayName, bool bearForm, int size);
     const QMap<QString, QString> &availableFiles() const { return m_availableFiles; }
     PortraitImportResultEnum importPortraitImage(const QString &sourcePath,
                                                  bool replaceExisting,
                                                  QString &portraitName,
                                                  QString &errorMessage);
-    static QString overrideFor(const QString &displayName);
-    static QString bearOverrideFor(const QString &displayName);
-    static QString overrideKey(const QString &displayName);
+    void setDefaultBearPortrait(const QString &portraitName);
     static void setOverride(bool bearForm, const QString &displayName, const QString &portraitName);
     MMTextureId textureIdFor(const QString &key, bool bearForm = false); // ← per-portrait cache
     MMTextureId uploadNow(const QString &key, bool bearForm, const QPixmap &px);
@@ -56,12 +61,15 @@ private:
     void scanDirectories();
     void scheduleDirectoryScan();
     void clearOpenGLTextures(OpenGL &gl);
-    QPixmap loadPortrait(const QString &lookup);
+    void onChoicesChanged();
+    QPixmap loadFile(const QString &path);
 
     QMap<QString, QString> m_availableFiles;
     QFileSystemWatcher m_watcher;
     QTimer m_rescanTimer;
-    mutable QMap<QString, QString> m_portraitPathCache;
+    QHash<QString, QPixmap> m_scaledCache;
+    QSet<QString> m_warnedMissing;
+    ChangeMonitor::Lifetime m_configLifetime;
     QPixmap m_fallbackPixmap;
 
     QHash<QString, MMTextureId> m_textureCache; // key → GL id
@@ -69,8 +77,4 @@ private:
     bool m_pendingTextureChanges = false;
 };
 
-// sentinel
-extern const QString kForceFallback;
 PortraitManager &portraitManager();
-
-#endif
