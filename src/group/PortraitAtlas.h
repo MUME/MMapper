@@ -67,6 +67,9 @@ public:
     // The files changed on disk, so every image has to be read again.
     void invalidateAll();
 
+    // The texture was lost (e.g. a new GL context), so the next upload has to be complete.
+    void requireFullUpload() { m_resized = true; }
+
     NODISCARD std::optional<PortraitAtlasUpload> takePendingUpload();
 
     NODISCARD int getNumSlots() const { return static_cast<int>(m_paths.size()); }

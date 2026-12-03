@@ -196,6 +196,14 @@ void TestPortraitConfig::atlasUploadTest()
     QCOMPARE(wide.pixelColor(PortraitAtlas::CELL / 2, PortraitAtlas::CELL / 2), QColor(Qt::blue));
     QCOMPARE(wide.pixelColor(PortraitAtlas::CELL / 2, 0).alpha(), 0);
 
+    // a lost texture needs everything again, in a reallocated texture
+    atlas.requireFullUpload();
+    auto lost = atlas.takePendingUpload();
+    QVERIFY(lost.has_value());
+    QVERIFY(lost->resized);
+    QCOMPARE(lost->images.size(), size_t{3});
+    QVERIFY(!atlas.takePendingUpload().has_value());
+
     // files changed on disk: everything is read and uploaded again, nothing reallocated
     atlas.invalidateAll();
     auto fourth = atlas.takePendingUpload();

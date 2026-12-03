@@ -8,6 +8,7 @@
 #include "../opengl/OpenGL.h"
 #include "Textures.h"
 
+#include <array>
 #include <cassert>
 
 #include <QDebug>
@@ -54,20 +55,25 @@ void GLPortraits::sync(PortraitAtlas &atlas)
         return;
     }
 
+    QOpenGLTexture &tex = deref(m_texture->get());
+
+    // A new texture (first frame, or after the GL context was recreated) is empty,
+    // even though the atlas thinks it already handed everything out.
+    if (!tex.isStorageAllocated()) {
+        atlas.requireFullUpload();
+    }
+
     const std::optional<PortraitAtlasUpload> upload = atlas.takePendingUpload();
     if (!upload) {
         return;
     }
-
-    QOpenGLTexture &tex = deref(m_texture->get());
-    constexpr int cell = PortraitAtlas::CELL;
 
     if (upload->resized || !tex.isStorageAllocated()) {
         if (tex.isCreated()) {
             tex.destroy();
         }
         tex.setFormat(QOpenGLTexture::TextureFormat::RGBA8_UNorm);
-        tex.setSize(cell, cell);
+        tex.setSize(PortraitAtlas::CELL, PortraitAtlas::CELL);
         tex.setLayers(upload->layers);
         tex.setMipLevels(tex.maximumMipLevels());
         tex.setMinMagFilters(QOpenGLTexture::Filter::LinearMipMapLinear,
@@ -80,18 +86,11 @@ void GLPortraits::sync(PortraitAtlas &atlas)
         }
     }
 
+    // the same way the other array textures write a layer
     for (const auto &[layer, image] : upload->images) {
         assert(image.format() == QImage::Format_RGBA8888);
-        assert(image.width() == cell && image.height() == cell);
-        tex.setData(0,
-                    0,
-                    layer,
-                    cell,
-                    cell,
-                    1,
-                    QOpenGLTexture::PixelFormat::RGBA,
-                    QOpenGLTexture::PixelType::UInt8,
-                    image.constBits());
+        assert(image.width() == PortraitAtlas::CELL && image.height() == PortraitAtlas::CELL);
+        m_gl.uploadArrayLayer(m_texture, layer, std::array{image});
     }
-    tex.generateMipMaps();
+    m_gl.generateMipmaps(m_texture);
 }
