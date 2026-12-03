@@ -12,6 +12,10 @@
 #include <QMimeType>
 #endif
 
+#include <algorithm>
+#include <iterator>
+#include <utility>
+
 #include <QDebug>
 #include <QDir>
 #include <QDirIterator>
@@ -24,6 +28,10 @@
 #include <QSet>
 #include <QUrl>
 #include <QtGlobal>
+
+namespace {
+const QStringList kSubDirs{"areas", "rooms", "sounds", "portraits"};
+} // namespace
 
 MediaLibrary::MediaLibrary(QObject *const parent)
     : QObject(parent)
@@ -65,27 +73,116 @@ MediaLibrary::MediaLibrary(QObject *const parent)
     scanDirectories();
 
     if constexpr (CURRENT_PLATFORM != PlatformEnum::Wasm) {
-        // Watch the assets directory too
+        updateWatchedPaths();
+        m_rescanTimer.setSingleShot(true);
+        connect(&m_rescanTimer, &QTimer::timeout, this, [this]() { rescanImpl(true); });
+        connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &p) {
+            onWatcherEvent(p);
+        });
+        connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &p) {
+            onWatcherEvent(p);
+        });
+    }
+}
+
+void MediaLibrary::updateWatchedPaths()
+{
+    if constexpr (CURRENT_PLATFORM != PlatformEnum::Wasm) {
+        const QStringList oldPaths = m_watcher.directories() + m_watcher.files();
+        if (!oldPaths.isEmpty()) {
+            m_watcher.removePaths(oldPaths);
+        }
+
+        // QFileSystemWatcher isn't recursive, so every subdirectory is added as well.
+        const auto addTree = [this](const QString &path) {
+            if (!QDir(path).exists()) {
+                return;
+            }
+            m_watcher.addPath(path);
+            QDirIterator it(path, QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            while (it.hasNext()) {
+                m_watcher.addPath(it.next());
+            }
+        };
+
         const QString assetsDir = getAssetsPath();
         if (QDir(assetsDir).exists()) {
             m_watcher.addPath(assetsDir);
         }
+        for (const QString &sub : kSubDirs) {
+            addTree(assetsDir + sub);
+        }
 
         const auto &resourcesDir = getConfig().canvas.resourcesDirectory;
-        auto addPathIfExist = [this](const QString &path) {
-            if (QDir(path).exists()) {
-                m_watcher.addPath(path);
-            }
-        };
-        addPathIfExist(resourcesDir + "/areas");
-        addPathIfExist(resourcesDir + "/rooms");
-        addPathIfExist(resourcesDir + "/sounds");
-
-        connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &) {
-            scanDirectories();
-            emit sig_mediaChanged();
-        });
+        for (const QString &sub : kSubDirs) {
+            addTree(resourcesDir + "/" + sub);
+        }
+        // a portrait can be replaced in place, which doesn't change its directory
+        QDirIterator files(resourcesDir + "/portraits", QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            m_watcher.addPath(files.next());
+        }
+        // so that a directory created later is noticed (until it exists, nothing else would be)
+        const bool anyMissing = std::any_of(kSubDirs.begin(),
+                                            kSubDirs.end(),
+                                            [&](const QString &sub) {
+                                                return !QDir(resourcesDir + "/" + sub).exists();
+                                            });
+        if (anyMissing && QDir(resourcesDir).exists()) {
+            m_watcher.addPath(resourcesDir);
+        }
     }
+}
+
+void MediaLibrary::onWatcherEvent(const QString &path)
+{
+    const bool isPortrait = path.endsWith(QLatin1String("/portraits"))
+                            || path.contains(QLatin1String("/portraits/"));
+    m_changedOutsidePortraits |= !isPortrait;
+    m_rescanTimer.start(100);
+}
+
+void MediaLibrary::rescan()
+{
+    rescanImpl(false);
+}
+
+// A watcher event can mean a file was replaced under the same name, which the name->path
+// maps can't show, so those always notify; explicit rescans only notify about differences.
+void MediaLibrary::rescanImpl(const bool fromWatcher)
+{
+    const bool changedOutsidePortraits = std::exchange(m_changedOutsidePortraits, false);
+    const auto oldAudio = m_audioFiles;
+    const auto oldImages = m_imageFiles;
+    scanDirectories();
+    updateWatchedPaths();
+
+    const auto withoutPortraits = [](QMap<QString, QString> files) {
+        for (auto it = files.begin(); it != files.end();) {
+            it = it.key().startsWith(QLatin1String("portraits/")) ? files.erase(it) : std::next(it);
+        }
+        return files;
+    };
+    if (fromWatcher || oldImages != m_imageFiles) {
+        emit sig_imagesChanged();
+    }
+    if ((fromWatcher && changedOutsidePortraits) || oldAudio != m_audioFiles
+        || withoutPortraits(oldImages) != withoutPortraits(m_imageFiles)) {
+        emit sig_mediaChanged();
+    }
+}
+
+QMap<QString, QString> MediaLibrary::listImages(const QString &subDir) const
+{
+    QMap<QString, QString> result;
+    const QString prefix = subDir + "/";
+    for (auto it = m_imageFiles.lowerBound(prefix); it != m_imageFiles.end(); ++it) {
+        if (!it.key().startsWith(prefix)) {
+            break;
+        }
+        result.insert(it.key(), it.value());
+    }
+    return result;
 }
 
 QString MediaLibrary::findAudio(const QString &subDir, const QString &name) const
@@ -245,6 +342,7 @@ void MediaLibrary::scanDirectories()
     scanPath(QLatin1String(":/areas"), QLatin1String(":/"));
     scanPath(QLatin1String(":/rooms"), QLatin1String(":/"));
     scanPath(QLatin1String(":/sounds"), QLatin1String(":/"));
+    scanPath(QLatin1String(":/portraits"), QLatin1String(":/"));
     qInfo() << "[description] scanned :/ (qrc):" << (m_imageFiles.size() - qrcImagesBefore)
             << "image files.";
 
@@ -254,6 +352,7 @@ void MediaLibrary::scanDirectories()
         scanPath(assetsDir + "areas", assetsDir);
         scanPath(assetsDir + "rooms", assetsDir);
         scanPath(assetsDir + "sounds", assetsDir);
+        scanPath(assetsDir + "portraits", assetsDir);
         qInfo() << "[description] scanned" << assetsDir << ":"
                 << (m_imageFiles.size() - assetsImagesBefore) << "image files.";
     }
@@ -263,6 +362,7 @@ void MediaLibrary::scanDirectories()
     scanPath(resourcesDir + "/areas", resourcesDir);
     scanPath(resourcesDir + "/rooms", resourcesDir);
     scanPath(resourcesDir + "/sounds", resourcesDir);
+    scanPath(resourcesDir + "/portraits", resourcesDir);
     qInfo() << "[description] scanned" << resourcesDir << ":"
             << (m_imageFiles.size() - resourcesImagesBefore) << "image files.";
 

@@ -69,6 +69,7 @@ MapCanvas::MapCanvas(MapData &mapData,
                      GameObserver &observer,
                      PrespammedPath &prespammedPath,
                      Mmapper2Group &groupManager,
+                     PortraitManager &portraitManager,
                      MapCanvasHost &host)
     : QObject{nullptr}
     , MapCanvasViewport{}
@@ -79,6 +80,8 @@ MapCanvas::MapCanvas(MapData &mapData,
     , m_glFont{m_opengl}
     , m_data{mapData}
     , m_groupManager{groupManager}
+    , m_portraitManager{portraitManager}
+    , m_glPortraits{m_opengl}
     , m_host{host}
     , m_frameManager{[this]() { m_host.requestCanvasUpdate(); }, m_opengl.getUboManager()}
     , m_weather{m_opengl, m_data, m_textures, observer, m_frameManager}

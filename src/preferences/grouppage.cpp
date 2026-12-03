@@ -6,10 +6,15 @@
 #include "../configuration/configuration.h"
 #include "ui_grouppage.h"
 
+#include <cstdlib>
+#include <limits>
+
 #include <QCheckBox>
 #include <QColorDialog>
+#include <QComboBox>
 #include <QPixmap>
 #include <QPushButton>
+#include <QSignalBlocker>
 
 GroupPage::GroupPage(QWidget *const parent)
     : QWidget(parent)
@@ -37,6 +42,30 @@ GroupPage::GroupPage(QWidget *const parent)
         emit sig_groupSettingsChanged();
     });
 
+    connect(ui->showPortraitsCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
+        setConfig().groupManager.showPortraits = checked;
+        emit sig_groupSettingsChanged();
+    });
+
+    connect(ui->showMapPortraitsCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
+        setConfig().groupManager.showMapPortraits = checked;
+        emit sig_groupSettingsChanged();
+    });
+
+    for (const int size : Configuration::GroupManagerSettings::PORTRAIT_SIZES) {
+        ui->portraitSizeComboBox->addItem(tr("%1 px").arg(size), size);
+    }
+    connect(ui->portraitSizeComboBox,
+            QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this,
+            [this](int index) {
+                const int size = ui->portraitSizeComboBox->itemData(index).toInt();
+                if (size > 0) {
+                    setConfig().groupManager.portraitSize = size;
+                    emit sig_groupSettingsChanged();
+                }
+            });
+
     slot_loadConfig();
 }
 
@@ -54,12 +83,23 @@ void GroupPage::slot_loadConfig()
     ui->yourColorPushButton->setIcon(QIcon(yourPix));
 
     ui->npcOverrideColorCheckBox->setChecked(settings.npcColorOverride);
+
     QPixmap npcOverridePix(16, 16);
     npcOverridePix.fill(settings.npcColor);
     ui->npcOverrideColorPushButton->setIcon(QIcon(npcOverridePix));
 
     ui->npcSortBottomCheckbox->setChecked(settings.npcSortBottom);
     ui->npcHideCheckbox->setChecked(settings.npcHide);
+
+    ui->showPortraitsCheckBox->setChecked(settings.showPortraits);
+    ui->showMapPortraitsCheckBox->setChecked(settings.showMapPortraits);
+    // block signals so loading doesn't write the value straight back
+    const QSignalBlocker blocker(ui->portraitSizeComboBox);
+    // read() already snapped the saved size to one of the listed values
+    const int portraitSizeIndex = std::max(0,
+                                           ui->portraitSizeComboBox->findData(
+                                               settings.portraitSize));
+    ui->portraitSizeComboBox->setCurrentIndex(portraitSizeIndex);
 }
 
 void GroupPage::slot_chooseColor()

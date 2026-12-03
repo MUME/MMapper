@@ -23,6 +23,7 @@ class GameObserver;
 class MapCanvasWindow;
 class MapData;
 class Mmapper2Group;
+class PortraitManager;
 class PrespammedPath;
 class QGridLayout;
 class QKeyEvent;
@@ -57,6 +58,7 @@ public:
                        GameObserver &observer,
                        PrespammedPath &pp,
                        Mmapper2Group &gm,
+                       PortraitManager &portraits,
                        QWidget *parent);
     ~MapWindow() final;
 

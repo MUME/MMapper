@@ -38,6 +38,8 @@ public:
 public:
     void resetChars();
     NODISCARD const GroupVector &selectAll() { return m_charIndex; }
+    // unlike getSelf(), never creates the character (safe to call while painting)
+    NODISCARD const SharedGroupChar &getSelfIfExists() const { return m_self; }
 
 public:
     NODISCARD GroupManagerApi &getGroupManagerApi() { return deref(m_groupManagerApi); }

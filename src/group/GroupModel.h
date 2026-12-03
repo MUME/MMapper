@@ -55,10 +55,12 @@ public:
 public:
     void paint(QPainter *pPainter, const QRect &rect);
     NODISCARD int getWidth() const { return static_cast<int>(m_count) * m_height; }
+    NODISCARD int getWidthForHeight(int height) const { return static_cast<int>(m_count) * height; }
 };
 Q_DECLARE_METATYPE(GroupStateData)
 
 #define XFOREACH_COLUMNTYPE(X) \
+    X(CHARACTER_PORTRAIT, character_portrait, CharacterPortrait, "Portrait") \
     X(NAME, name, Name, "Name") \
     X(HP, hp, Hp, "HP") \
     X(MANA, mana, Mana, "Mana") \
@@ -85,6 +87,11 @@ static_assert(GROUP_COLUMN_COUNT == static_cast<int>(ColumnTypeEnum::ROOM_NAME) 
 // GroupImageCache's invert condition: mmqt::textColor(charColor) == Qt::white.
 // <lowercase-enum-name> is the same "lower_case" token used by
 // Filenames.cpp's getFilenameSuffix() (e.g. "standing", "sanctuary").
+//
+// Role URL scheme for the "portrait" role (Role::PortraitRole), see PortraitKey.h:
+//   image://groupicons/std/<portrait|bear_portrait>/<lowercased character name>
+// NOTE: like the state icons, there is no in-tree consumer of these URLs; the
+// QTableView-based GroupWidget draws portraits via PortraitManager instead.
 class NODISCARD_QOBJECT GroupModel final : public QAbstractTableModel
 {
     Q_OBJECT
@@ -115,6 +122,7 @@ public:
         IsYouRole,
         IsNpcRole,
         CanCenterRole,
+        PortraitRole,
     };
 
 private:
@@ -136,6 +144,8 @@ public:
     void removeCharacterById(GroupId charId);
     void updateCharacter(const SharedGroupChar &updatedCharacter);
     void resetModel();
+    // the portrait images (not the characters) changed
+    void refreshPortraits();
 
 public:
     // True when at least one character has (or has had) mana; recomputed on

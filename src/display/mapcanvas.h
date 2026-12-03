@@ -15,6 +15,7 @@
 #include "../opengl/OpenGL.h"
 #include "../opengl/Weather.h"
 #include "FrameManager.h"
+#include "GLPortraits.h"
 #include "Infomarks.h"
 #include "MapCanvasConfig.h"
 #include "MapCanvasData.h"
@@ -49,6 +50,7 @@ class GameObserver;
 class InfomarkSelection;
 class MapData;
 class Mmapper2Group;
+class PortraitManager;
 class PrespammedPath;
 class QMouseEvent;
 class QNativeGestureEvent;
@@ -188,6 +190,8 @@ private:
     MapCanvasTextures m_textures;
     MapData &m_data;
     Mmapper2Group &m_groupManager;
+    PortraitManager &m_portraitManager;
+    GLPortraits m_glPortraits;
     Diff m_diff;
 
     // Declared before m_frameManager, whose constructor already invokes the
@@ -237,6 +241,7 @@ public:
                        GameObserver &observer,
                        PrespammedPath &prespammedPath,
                        Mmapper2Group &groupManager,
+                       PortraitManager &portraitManager,
                        MapCanvasHost &host);
     ~MapCanvas() override;
 

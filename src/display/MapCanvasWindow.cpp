@@ -28,9 +28,15 @@ MapCanvasWindow::MapCanvasWindow(MapData &mapData,
                                  GameObserver &observer,
                                  PrespammedPath &prespammedPath,
                                  Mmapper2Group &groupManager,
+                                 PortraitManager &portraitManager,
                                  QWindow *const parent)
     : QOpenGLWindow{NoPartialUpdate, parent}
-    , m_core{mapData, observer, prespammedPath, groupManager, static_cast<MapCanvasHost &>(*this)}
+    , m_core{mapData,
+             observer,
+             prespammedPath,
+             groupManager,
+             portraitManager,
+             static_cast<MapCanvasHost &>(*this)}
 {
     // Forward the core's public signal surface as our own, so that callers
     // (MainWindow, MapWindow, ...) can connect to `MapCanvasWindow::sig_*`

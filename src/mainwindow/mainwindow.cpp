@@ -24,6 +24,7 @@
 #include "../global/Version.h"
 #include "../global/window_utils.h"
 #include "../group/groupwidget.h"
+#include "../group/portraitmanager.h"
 #include "../logger/autologger.h"
 #include "../media/AudioManager.h"
 #include "../media/DescriptionWidget.h"
@@ -148,12 +149,18 @@ MainWindow::MainWindow()
     m_groupManager = new Mmapper2Group(this);
     m_groupManager->setObjectName("GroupManager");
 
+    m_mediaLibrary = new MediaLibrary(this);
+
+    m_portraitManager = new PortraitManager(deref(m_mediaLibrary), this);
+    m_portraitManager->setObjectName("PortraitManager");
+
     m_gameObserver = std::make_unique<GameObserver>();
 
     m_mapWindow = new MapWindow(deref(m_mapData),
                                 deref(m_gameObserver),
                                 deref(m_prespammedPath),
                                 deref(m_groupManager),
+                                deref(m_portraitManager),
                                 this);
     setCentralWidget(m_mapWindow);
 
@@ -164,7 +171,6 @@ MainWindow::MainWindow()
         m_pathMachine = pathMachine;
     });
 
-    m_mediaLibrary = new MediaLibrary(this);
     m_audioManager = new AudioManager(deref(m_mediaLibrary), deref(m_gameObserver), this);
 
     // Window -> Side Panels -> Log Panel
@@ -190,7 +196,7 @@ MainWindow::MainWindow()
 
     // Window -> Side Panels -> Group Panel and Tools -> Group Manager
     std::invoke([this] {
-        auto *const w = new GroupWidget(m_groupManager, m_mapData, this);
+        auto *const w = new GroupWidget(m_groupManager, m_portraitManager, m_mapData, this);
         auto *const dock = new QDockWidget(tr("Group Panel"), this);
         dock->setObjectName("DockWidgetGroup");
         dock->setAllowedAreas(Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
@@ -199,6 +205,14 @@ MainWindow::MainWindow()
         addDockWidget(Qt::TopDockWidgetArea, dock);
         dock->setWidget(w);
         connect(w, &GroupWidget::sig_center, m_mapWindow, &MapWindow::slot_centerOnWorldPos);
+        auto *const canvas = getCanvas();
+        connect(m_portraitManager,
+                &PortraitManager::sig_portraitsChanged,
+                w,
+                &GroupWidget::slot_portraitsChanged);
+        connect(m_portraitManager, &PortraitManager::sig_portraitsChanged, canvas, [canvas]() {
+            canvas->slot_requestUpdate();
+        });
 
         m_groupWidget = w;
         m_dockDialogGroup = dock;
@@ -1740,6 +1754,14 @@ void MainWindow::slot_onPreferences()
                 &ConfigDialog::sig_groupSettingsChanged,
                 m_groupManager,
                 &Mmapper2Group::slot_groupSettingsChanged);
+        connect(configDialog,
+                &ConfigDialog::sig_groupSettingsChanged,
+                m_groupWidget,
+                &GroupWidget::slot_groupSettingsChanged);
+        connect(configDialog,
+                &ConfigDialog::sig_resourcesDirectoryChanged,
+                m_portraitManager,
+                &PortraitManager::slot_resourcesDirectoryChanged);
         connect(configDialog, &QDialog::finished, this, [this](MAYBE_UNUSED int result) {
             m_configDialog.reset();
         });

@@ -17,6 +17,7 @@
 #include "GroupConfig.h"
 #include "NamedConfig.h"
 
+#include <array>
 #include <memory>
 #include <string_view>
 
@@ -320,6 +321,12 @@ public:
         bool npcColorOverride = false;
         bool npcSortBottom = false;
         bool npcHide = false;
+        bool showPortraits = false;
+        bool showMapPortraits = false;
+        // the sizes offered in the preferences; portraitSize is always one of them
+        static constexpr std::array<int, 4> PORTRAIT_SIZES{16, 32, 48, 64};
+        int portraitSize = 32;
+        QString defaultBearPortrait;
 
     private:
         SUBGROUP();
@@ -476,6 +483,9 @@ public:
     } findRoomsDialog;
 
     GroupConfig hotkeys;
+    // lowercased character name -> portrait name; see PortraitManager::overrideKey()
+    GroupConfig portraits;
+    GroupConfig bearPortraits;
 
 public:
     DELETE_CTORS_AND_ASSIGN_OPS(Configuration);

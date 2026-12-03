@@ -233,12 +233,18 @@ add_test(NAME TestGlobal COMMAND TestGlobal)
 set(group_SRCS
         ../src/group/CGroupChar.cpp
         ../src/group/CGroupChar.h
+        ../src/group/ColorGenerator.cpp
+        ../src/group/ColorGenerator.h
+        ../src/group/GroupManagerApi.cpp
+        ../src/group/GroupManagerApi.h
         ../src/group/GroupModel.cpp
         ../src/group/GroupModel.h
         ../src/group/enums.cpp
         ../src/group/enums.h
         ../src/group/mmapper2character.cpp
         ../src/group/mmapper2character.h
+        ../src/group/mmapper2group.cpp
+        ../src/group/mmapper2group.h
 )
 set(TestGroup_SRCS ${group_SRCS} TestGroup.cpp)
 add_executable(TestGroup ${TestGroup_SRCS})
@@ -427,6 +433,20 @@ set_target_properties(
         COMPILE_FLAGS "${WARNING_FLAGS}"
 )
 add_test(NAME TestRoomManager COMMAND TestRoomManager)
+
+# PortraitConfig
+add_executable(TestPortraitConfig TestPortraitConfig.cpp TestPortraitConfig.h
+        ../src/group/PortraitAtlas.cpp ../src/group/PortraitAtlas.h)
+add_dependencies(TestPortraitConfig mm_test mm_global mm_map)
+target_link_libraries(TestPortraitConfig mm_map mm_test mm_global Qt6::Test Qt6::Gui Qt6::Network coverage_config)
+set_target_properties(
+        TestPortraitConfig PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        COMPILE_FLAGS "${WARNING_FLAGS}"
+)
+add_test(NAME TestPortraitConfig COMMAND TestPortraitConfig)
 
 # HotkeyManager
 set(hotkey_manager_SRCS

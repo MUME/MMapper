@@ -6,16 +6,20 @@
 
 #include "../configuration/configuration.h"
 #include "../display/Filenames.h"
+#include "../global/window_utils.h"
 #include "../map/roomid.h"
 #include "../mapdata/mapdata.h"
 #include "../mapdata/roomselection.h"
 #include "CGroupChar.h"
 #include "enums.h"
 #include "mmapper2group.h"
+#include "portraitmanager.h"
+#include "portraitpickerdialog.h"
 
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <vector>
 
 #include <QAction>
@@ -23,6 +27,7 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QHeaderView>
+#include <QIcon>
 #include <QMenu>
 #include <QMessageLogContext>
 #include <QPainter>
@@ -104,8 +109,9 @@ void GroupStateData::paint(QPainter *const pPainter, const QRect &rect)
     painter.restore();
 }
 
-GroupDelegate::GroupDelegate(QObject *const parent)
+GroupDelegate::GroupDelegate(PortraitManager &portraits, QObject *const parent)
     : QStyledItemDelegate(parent)
+    , m_portraits{portraits}
 {}
 
 GroupDelegate::~GroupDelegate() = default;
@@ -143,6 +149,27 @@ void GroupDelegate::paint(QPainter *const pPainter,
     const QRect rect = option.rect;
     const QColor charColor = character->getColor();
 
+    if (column == ColumnTypeEnum::CHARACTER_PORTRAIT) {
+        painter.fillRect(rect, charColor);
+        if (option.state & QStyle::State_Selected) {
+            QColor selectColor = option.palette.color(QPalette::Highlight);
+            selectColor.setAlpha(60);
+            painter.fillRect(rect, selectColor);
+        }
+        const QPixmap portrait = m_portraits
+                                     .getScaledPortrait(character->getName().toQString(),
+                                                        character->isBearForm(),
+                                                        std::min(rect.width(), rect.height()),
+                                                        painter.device()->devicePixelRatioF());
+        if (!portrait.isNull()) {
+            const QSize sz = portrait.deviceIndependentSize().toSize();
+            painter.drawPixmap(rect.x() + (rect.width() - sz.width()) / 2,
+                               rect.y() + (rect.height() - sz.height()) / 2,
+                               portrait);
+        }
+        return;
+    }
+
     // Layer 0: Background
     painter.fillRect(rect, charColor);
 
@@ -155,7 +182,12 @@ void GroupDelegate::paint(QPainter *const pPainter,
 
     if (index.data().canConvert<GroupStateData>()) {
         GroupStateData stateData = qvariant_cast<GroupStateData>(index.data());
-        stateData.paint(pPainter, option.rect);
+        const int contentWidth = stateData.getWidthForHeight(rect.height());
+        const QRect centeredRect(rect.x() + (rect.width() - contentWidth) / 2,
+                                 rect.y(),
+                                 contentWidth,
+                                 rect.height());
+        stateData.paint(pPainter, centeredRect);
         return;
     }
 
@@ -282,13 +314,21 @@ QSize GroupDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIn
     if (index.data().canConvert<GroupStateData>()) {
         GroupStateData stateData = qvariant_cast<GroupStateData>(index.data());
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        const int padding = size.width() / 2;
-        const int content = stateData.getWidth();
-        size.setWidth(padding + content);
+        const int rowHeight = std::max(getConfig().groupManager.portraitSize,
+                                       option.fontMetrics.height() + 4);
+        size.setWidth(size.width() / 2 + stateData.getWidthForHeight(rowHeight));
         return size;
     }
 
     const auto column = static_cast<ColumnTypeEnum>(index.column());
+    if (column == ColumnTypeEnum::CHARACTER_PORTRAIT) {
+        const int portraitSize = getConfig().groupManager.portraitSize;
+        QSize size = QStyledItemDelegate::sizeHint(option, index);
+        size.setWidth(std::max(size.width(), portraitSize));
+        size.setHeight(std::max(size.height(), portraitSize));
+        return size;
+    }
+
     if (column == ColumnTypeEnum::HP || column == ColumnTypeEnum::MANA
         || column == ColumnTypeEnum::MOVES) {
         QFont monoFont = option.font;
@@ -303,9 +343,13 @@ QSize GroupDelegate::sizeHint(const QStyleOptionViewItem &option, const QModelIn
     return QStyledItemDelegate::sizeHint(option, index);
 }
 
-GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget *const parent)
+GroupWidget::GroupWidget(Mmapper2Group *const group,
+                         PortraitManager *const portraits,
+                         MapData *const md,
+                         QWidget *const parent)
     : QWidget(parent)
     , m_group(group)
+    , m_portraits(portraits)
     , m_map(md)
 {
     auto *layout = new QVBoxLayout(this);
@@ -337,7 +381,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
     m_table->setDefaultDropAction(Qt::MoveAction);
     m_table->setDropIndicatorShown(true);
 
-    m_table->setItemDelegate(new GroupDelegate(m_table));
+    m_table->setItemDelegate(new GroupDelegate(deref(portraits), m_table));
     layout->addWidget(m_table);
 
     m_pulseTimer = new QTimer(this);
@@ -379,6 +423,46 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
         }
     });
 
+    m_setPortrait = new QAction(QIcon(":/icons/roomedit.png"), tr("Set &Portrait…"), this);
+    connect(m_setPortrait, &QAction::triggered, this, [this]() {
+        if (!selectedCharacter) {
+            return;
+        }
+        // NOTE: capture by value; selectedCharacter changes whenever the table is clicked,
+        // and the picker doesn't block.
+        const QString charName = selectedCharacter->getName().toQString();
+        const bool bearForm = selectedCharacter->isYou() && selectedCharacter->isBearForm();
+        PortraitPickerDialog::showPicker(
+            deref(m_portraits),
+            this,
+            bearForm ? tr("Choose bear-form portrait for %1").arg(charName)
+                     : tr("Choose portrait for %1").arg(charName),
+            bearForm,
+            [charName, bearForm, manager = m_portraits](const PortraitPickerResult &result) {
+                if (result.useDefault) {
+                    PortraitManager::setOverride(bearForm, charName, kForceFallback);
+                } else if (!result.portrait.isEmpty()) {
+                    PortraitManager::setOverride(bearForm, charName, result.portrait);
+                    if (result.makeDefaultBear) {
+                        manager->setDefaultBearPortrait(result.portrait);
+                    }
+                }
+            });
+    });
+
+    m_useDefaultPortrait = new QAction(QIcon(":/icons/reload.png"),
+                                       tr("&Use default portrait"),
+                                       this);
+    connect(m_useDefaultPortrait, &QAction::triggered, this, [this]() {
+        if (!selectedCharacter) {
+            return;
+        }
+        const QString charName = selectedCharacter->getName().toQString();
+        PortraitManager::setOverride(selectedCharacter->isYou() && selectedCharacter->isBearForm(),
+                                     charName,
+                                     kForceFallback);
+    });
+
     connect(m_table, &QAbstractItemView::clicked, this, [this](const QModelIndex &proxyIndex) {
         if (!proxyIndex.isValid()) {
             return;
@@ -399,11 +483,16 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
             m_center->setDisabled(!selectedCharacter->isYou()
                                   && selectedCharacter->getServerId() == INVALID_SERVER_ROOMID);
 
-            auto *contextMenu = new QMenu(tr("Context menu"), this);
-            contextMenu->setAttribute(Qt::WA_DeleteOnClose);
+            auto contextMenu = std::make_unique<QMenu>(tr("Context menu"), this);
             contextMenu->addAction(m_center);
             contextMenu->addAction(m_recolor);
-            contextMenu->popup(QCursor::pos());
+            contextMenu->addAction(m_setPortrait);
+            m_useDefaultPortrait->setText(selectedCharacter->isYou()
+                                                  && selectedCharacter->isBearForm()
+                                              ? tr("Use default bear portrait")
+                                              : tr("Use default portrait"));
+            contextMenu->addAction(m_useDefaultPortrait);
+            mmqt::popupMenu(std::move(contextMenu), QCursor::pos());
         }
     });
 
@@ -420,6 +509,7 @@ GroupWidget::GroupWidget(Mmapper2Group *const group, MapData *const md, QWidget 
     connect(m_model, &GroupModel::sig_anyManaChanged, this, &GroupWidget::updateColumnVisibility);
 
     updateColumnVisibility();
+    updatePortraitSizing();
     updatePulseTimer();
 }
 
@@ -441,6 +531,35 @@ void GroupWidget::updateColumnVisibility()
 {
     // Hide unnecessary columns like mana if everyone is a zorc/troll
     m_table->setColumnHidden(static_cast<int>(ColumnTypeEnum::MANA), !deref(m_model).getAnyMana());
+
+    const bool hide_portraits = !getConfig().groupManager.showPortraits;
+    m_table->setColumnHidden(static_cast<int>(ColumnTypeEnum::CHARACTER_PORTRAIT), hide_portraits);
+    m_table->viewport()->update();
+}
+
+void GroupWidget::updatePortraitSizing()
+{
+    const int portraitSize = getConfig().groupManager.portraitSize;
+    m_table->setIconSize(QSize(portraitSize, portraitSize));
+    m_table->verticalHeader()->setDefaultSectionSize(
+        std::max(portraitSize, m_table->fontMetrics().height() + 4));
+    m_table->resizeRowsToContents();
+    m_table->resizeColumnToContents(static_cast<int>(ColumnTypeEnum::CHARACTER_PORTRAIT));
+    m_table->resizeColumnToContents(static_cast<int>(ColumnTypeEnum::STATE));
+    m_table->viewport()->update();
+}
+
+void GroupWidget::slot_groupSettingsChanged()
+{
+    updateColumnVisibility();
+    updatePortraitSizing();
+}
+
+void GroupWidget::slot_portraitsChanged()
+{
+    // only the portrait column changes, so keep selection and drag state intact
+    deref(m_model).refreshPortraits();
+    m_table->viewport()->update();
 }
 
 void GroupWidget::updatePulseTimer()
@@ -481,6 +600,7 @@ void GroupWidget::slot_onCharacterAdded(SharedGroupChar character)
 {
     assert(character);
     deref(m_model).insertCharacter(character);
+    updatePortraitSizing();
     updatePulseTimer();
 }
 
@@ -501,5 +621,6 @@ void GroupWidget::slot_onCharacterUpdated(SharedGroupChar character)
 void GroupWidget::slot_onGroupReset(const GroupVector &newCharacterList)
 {
     deref(m_model).setCharacters(newCharacterList);
+    updatePortraitSizing();
     updatePulseTimer();
 }

@@ -72,6 +72,8 @@ set(mmapper_SRCS
     display/Connections.h
     display/Filenames.cpp
     display/Filenames.h
+    display/GLPortraits.cpp
+    display/GLPortraits.h
     display/IMapBatchesFinisher.cpp
     display/IMapBatchesFinisher.h
     display/InfomarkSelection.cpp
@@ -252,6 +254,12 @@ set(mmapper_SRCS
     group/ColorGenerator.h
     group/GroupManagerApi.cpp
     group/GroupManagerApi.h
+    group/PortraitAtlas.cpp
+    group/PortraitAtlas.h
+    group/portraitmanager.cpp
+    group/portraitmanager.h
+    group/portraitpickerdialog.cpp
+    group/portraitpickerdialog.h
     group/GroupModel.cpp
     group/GroupModel.h
     group/groupwidget.cpp

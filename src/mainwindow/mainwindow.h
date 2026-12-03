@@ -43,6 +43,7 @@ class MapCanvasWindow;
 class MapData;
 class MapWindow;
 class Mmapper2Group;
+class PortraitManager;
 class Mmapper2PathMachine;
 class MumeClock;
 class PrespammedPath;
@@ -107,6 +108,7 @@ private:
     // Pandora Ported
     FindRoomsDlg *m_findRoomsDlg = nullptr;
     Mmapper2Group *m_groupManager = nullptr;
+    PortraitManager *m_portraitManager = nullptr;
     GroupWidget *m_groupWidget = nullptr;
 
     RoomWidget *m_roomWidget = nullptr;

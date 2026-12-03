@@ -10,8 +10,10 @@
 
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <stack>
 #include <vector>
 
@@ -19,6 +21,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 
 #include <QColor>
+#include <QString>
 
 class MapScreen;
 class OpenGL;
@@ -102,6 +105,7 @@ private:
         MatrixStack m_stack;
         std::vector<ColorVert> m_charTris;
         std::vector<ColorVert> m_charBeaconQuads;
+        std::vector<ColoredTexVert> m_charPortraitQuads;
         std::vector<ColorVert> m_charLines;
         std::vector<ColoredTexVert> m_charRoomQuads;
         std::vector<ColorVert> m_pathPoints;
@@ -116,15 +120,20 @@ private:
         DELETE_CTORS_AND_ASSIGN_OPS(CharFakeGL);
 
     public:
-        void reallyDraw(OpenGL &gl, const MapCanvasTextures &textures, GLFont &font)
+        void reallyDraw(OpenGL &gl,
+                        const MapCanvasTextures &textures,
+                        GLFont &font,
+                        const MMTextureId portraitTexture)
         {
-            reallyDrawCharacters(gl, textures);
+            reallyDrawCharacters(gl, textures, portraitTexture);
             reallyDrawPaths(gl);
             reallyDrawNames(gl, font);
         }
 
     private:
-        void reallyDrawCharacters(OpenGL &gl, const MapCanvasTextures &textures);
+        void reallyDrawCharacters(OpenGL &gl,
+                                  const MapCanvasTextures &textures,
+                                  MMTextureId portraitTexture);
         void reallyDrawPaths(OpenGL &gl);
         void reallyDrawNames(OpenGL &gl, GLFont &font);
 
@@ -152,7 +161,11 @@ private:
             m = glm::translate(m, v);
         }
         void drawArrow(bool fill, bool beacon);
-        void drawBox(Coordinate coord, bool fill, bool beacon, bool isFar);
+        void drawBox(Coordinate coord,
+                     bool fill,
+                     bool beacon,
+                     bool isFar,
+                     std::optional<uint32_t> portraitSlot);
         void addScreenSpaceArrow(glm::vec3 pos, float degrees, Color color, bool fill);
         void addName(Coordinate c, const std::string &name, Color color, const MapScreen &mapScreen);
         void drawPathSegment(glm::vec3 p1, glm::vec3 p2, Color color);
@@ -194,7 +207,11 @@ public:
     NODISCARD bool isVisible(Coordinate c, float margin) const;
 
 public:
-    void drawCharacter(Coordinate coordinate, Color color, bool fill = true);
+    // portraitSlot: the layer of the portrait texture to draw inside the character square, if any
+    void drawCharacter(Coordinate coordinate,
+                       Color color,
+                       bool fill = true,
+                       std::optional<uint32_t> portraitSlot = std::nullopt);
 
     void drawName(const Coordinate c, const std::string &name, const Color color)
     {
@@ -204,8 +221,11 @@ public:
     void drawPreSpammedPath(Coordinate coordinate, const std::vector<Coordinate> &path, Color color);
 
 public:
-    void reallyDraw(OpenGL &gl, const MapCanvasTextures &textures, GLFont &font)
+    void reallyDraw(OpenGL &gl,
+                    const MapCanvasTextures &textures,
+                    GLFont &font,
+                    const MMTextureId portraitTexture)
     {
-        m_fakeGL.reallyDraw(gl, textures, font);
+        m_fakeGL.reallyDraw(gl, textures, font, portraitTexture);
     }
 };

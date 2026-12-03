@@ -19,4 +19,5 @@ private Q_SLOTS:
     static void roleNamesTest();
     static void characterRoleDataTest();
     static void moveRowTest();
+    static void bearFormTest();
 };

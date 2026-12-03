@@ -16,6 +16,7 @@
 class QAction;
 class MapData;
 class Mmapper2Group;
+class PortraitManager;
 class QObject;
 class QTableView;
 class QTimer;
@@ -24,8 +25,11 @@ class NODISCARD_QOBJECT GroupDelegate final : public QStyledItemDelegate
 {
     Q_OBJECT
 
+private:
+    PortraitManager &m_portraits;
+
 public:
-    explicit GroupDelegate(QObject *parent);
+    explicit GroupDelegate(PortraitManager &portraits, QObject *parent);
     ~GroupDelegate() final;
 
     void paint(QPainter *painter,
@@ -42,21 +46,28 @@ class NODISCARD_QOBJECT GroupWidget final : public QWidget
 private:
     QTableView *m_table = nullptr;
     Mmapper2Group *m_group = nullptr;
+    PortraitManager *m_portraits = nullptr;
     MapData *m_map = nullptr;
     GroupProxyModel *m_proxyModel = nullptr;
     GroupModel *m_model = nullptr;
     QTimer *m_pulseTimer = nullptr;
 
     void updateColumnVisibility();
+    void updatePortraitSizing();
     void updatePulseTimer();
 
 private:
     QAction *m_center = nullptr;
     QAction *m_recolor = nullptr;
+    QAction *m_setPortrait = nullptr;
+    QAction *m_useDefaultPortrait = nullptr;
     SharedGroupChar selectedCharacter;
 
 public:
-    explicit GroupWidget(Mmapper2Group *group, MapData *md, QWidget *parent);
+    explicit GroupWidget(Mmapper2Group *group,
+                         PortraitManager *portraits,
+                         MapData *md,
+                         QWidget *parent);
     ~GroupWidget() final;
 
 protected:
@@ -69,6 +80,8 @@ signals:
 public slots:
     void slot_mapUnloaded() { deref(m_model).setMapLoaded(false); }
     void slot_mapLoaded() { deref(m_model).setMapLoaded(true); }
+    void slot_groupSettingsChanged();
+    void slot_portraitsChanged();
 
 private slots:
     void slot_onCharacterAdded(SharedGroupChar character);

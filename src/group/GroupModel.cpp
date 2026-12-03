@@ -10,6 +10,7 @@
 #include "../global/utils.h"
 #include "../map/roomid.h"
 #include "CGroupChar.h"
+#include "PortraitKey.h"
 #include "enums.h"
 
 #include <algorithm>
@@ -409,6 +410,8 @@ QVariant GroupModel::dataForCharacter(const SharedGroupChar &pCharacter,
     switch (role) {
     case Qt::DisplayRole:
         switch (column) {
+        case ColumnTypeEnum::CHARACTER_PORTRAIT:
+            return QString();
         case ColumnTypeEnum::NAME:
             if (character.getLabel().isEmpty()
                 || character.getName().getStdStringViewUtf8()
@@ -480,6 +483,7 @@ QVariant GroupModel::dataForCharacter(const SharedGroupChar &pCharacter,
             }
             return prettyName;
         }
+        case ColumnTypeEnum::CHARACTER_PORTRAIT:
         case ColumnTypeEnum::NAME:
             break;
         case ColumnTypeEnum::ROOM_NAME:
@@ -556,6 +560,8 @@ QVariant GroupModel::roleDataForCharacter(const SharedGroupChar &pCharacter, con
         return character.isNpc();
     case CanCenterRole:
         return character.isYou() || character.getServerId() != INVALID_SERVER_ROOMID;
+    case PortraitRole:
+        return portraitUrl(character.getName().toQString(), character.isBearForm());
     default:
         return QVariant();
     }
@@ -593,6 +599,16 @@ QVariant GroupModel::headerData(int section, Qt::Orientation orientation, int ro
     return QVariant();
 }
 
+void GroupModel::refreshPortraits()
+{
+    if (m_characters.empty()) {
+        return;
+    }
+    const int col = static_cast<int>(ColumnTypeEnum::CHARACTER_PORTRAIT);
+    const int last = static_cast<int>(m_characters.size()) - 1;
+    emit dataChanged(index(0, col), index(last, col), {Qt::DisplayRole, PortraitRole});
+}
+
 QHash<int, QByteArray> GroupModel::roleNames() const
 {
     QHash<int, QByteArray> roles = QAbstractTableModel::roleNames();
@@ -619,6 +635,7 @@ QHash<int, QByteArray> GroupModel::roleNames() const
     roles[IsYouRole] = "isYou";
     roles[IsNpcRole] = "isNpc";
     roles[CanCenterRole] = "canCenter";
+    roles[PortraitRole] = "portrait";
     return roles;
 }
 
