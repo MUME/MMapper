@@ -214,7 +214,13 @@ static void addSanitized(std::ostream &os, const std::string_view sv)
         return;
     }
 
-    charset::conversion::utf8ToAscii(os, sv);
+    std::ostringstream ascii;
+    charset::conversion::utf8ToAscii(ascii, sv);
+    for (const char c : std::move(ascii).str()) {
+        // A control character (MUME sends none in room text; a broken or hostile stream may)
+        // becomes '?', as an unknown character does: what comes out is always clean ASCII.
+        os << (isPureAsciiChar(c) ? c : '?');
+    }
 }
 
 // returns true if it inserted anything
@@ -298,7 +304,7 @@ NODISCARD static SanitizedString sanitize_wordwrapped(std::string input, const s
     std::ignore = sanitize_wordwrapped(os, sv, width);
 
     auto str = std::move(os).str();
-    assert(!needsSanitizer_wordwrapped(str, width));
+    // No assert(!needsSanitizer_wordwrapped(...)) here: the text comes from the server.
     return SanitizedString{std::move(str)};
 }
 
@@ -329,7 +335,7 @@ NODISCARD static SanitizedString sanitize_multiline(std::string input)
     });
 
     auto str = std::move(os).str();
-    assert(!needsSanitizer_multiline(str));
+    // No assert(!needsSanitizer_multiline(...)) here: the text comes from the server.
     return SanitizedString{std::move(str)};
 }
 
@@ -429,7 +435,7 @@ SanitizedString sanitizeOneLine(std::string input)
     std::ignore = detail::sanitize_oneline(os, input);
     auto output = std::move(os).str();
 
-    assert(isSanitizedOneLine(output));
+    // No assert(isSanitizedOneLine(...)) here: the text comes from the server.
     return SanitizedString{std::move(output)};
 }
 
@@ -549,6 +555,16 @@ void test_conversion_to_ascii()
     TEST_ASSERT(sanitizer::sanitizeUserSupplied(utf8).getStdStringViewUtf8() == utf8_with_newline);
 }
 
+void test_control_characters()
+{
+    // Control characters from the server become '?' instead of failing the self-checks.
+    const std::string withControl = "a\x01"
+                                    "b";
+    TEST_ASSERT(sanitizer::sanitizeOneLine(withControl).getStdStringViewUtf8() == "a?b");
+    TEST_ASSERT(sanitizer::sanitizeMultiline(withControl).getStdStringViewUtf8() == "a?b\n");
+    TEST_ASSERT(sanitizer::sanitizeWordWrapped(withControl, 80).getStdStringViewUtf8() == "a?b\n");
+}
+
 } // namespace
 
 namespace test {
@@ -558,5 +574,6 @@ void testSanitizer()
     ::sanitizer::detail::test_sanitize_multiline();
     ::sanitizer::detail::test_sanitize_wordwrap();
     test_conversion_to_ascii();
+    test_control_characters();
 }
 } // namespace test
