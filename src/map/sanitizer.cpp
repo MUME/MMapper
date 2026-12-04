@@ -304,7 +304,7 @@ NODISCARD static SanitizedString sanitize_wordwrapped(std::string input, const s
     std::ignore = sanitize_wordwrapped(os, sv, width);
 
     auto str = std::move(os).str();
-    // No assert(!needsSanitizer_wordwrapped(...)) here: the text comes from the server.
+    assert(!needsSanitizer_wordwrapped(str, width));
     return SanitizedString{std::move(str)};
 }
 
@@ -335,7 +335,7 @@ NODISCARD static SanitizedString sanitize_multiline(std::string input)
     });
 
     auto str = std::move(os).str();
-    // No assert(!needsSanitizer_multiline(...)) here: the text comes from the server.
+    assert(!needsSanitizer_multiline(str));
     return SanitizedString{std::move(str)};
 }
 
@@ -435,7 +435,7 @@ SanitizedString sanitizeOneLine(std::string input)
     std::ignore = detail::sanitize_oneline(os, input);
     auto output = std::move(os).str();
 
-    // No assert(isSanitizedOneLine(...)) here: the text comes from the server.
+    assert(isSanitizedOneLine(output));
     return SanitizedString{std::move(output)};
 }
 
@@ -557,7 +557,7 @@ void test_conversion_to_ascii()
 
 void test_control_characters()
 {
-    // Control characters from the server become '?' instead of failing the self-checks.
+    // Control characters become '?', so the sanitizer's own self-checks (asserts) hold.
     const std::string withControl = "a\x01"
                                     "b";
     TEST_ASSERT(sanitizer::sanitizeOneLine(withControl).getStdStringViewUtf8() == "a?b");
