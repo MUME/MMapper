@@ -312,16 +312,13 @@ void AbstractTelnet::reset()
 
     // reset telnet status
     m_termType = m_defaultTermType;
-    m_state = TelnetStateEnum::NORMAL;
-    m_commandBuffer.clear();
-    m_subnegBuffer.clear();
+    resetTelnetReader();
     m_sentBytes = 0;
     m_recvdGA = false;
 
     assert(m_options.hisOptionState[OPT_COMPRESS2] == false);
     resetCompress();
     m_compressFailed = false;
-    m_subnegOverflow = false;
 }
 
 void AbstractTelnet::submitOverTelnet(const QString &s, const bool goAhead)
@@ -1015,20 +1012,16 @@ void AbstractTelnet::onReadInternal2(AppendBuffer &cleanData, const uint8_t c)
             // this is IAC, previous character was option payload
             state = TelnetStateEnum::SUBNEG_IAC;
             commandBuffer.append(c);
-        } else if (subnegBuffer.size() < MAX_SUBNEG_BYTES) {
-            // option payload
-            subnegBuffer.append(c);
         } else {
-            // A subnegotiation that never ends: what is past the cap is dropped, and the
-            // whole of it is ignored at its IAC SE.
-            m_subnegOverflow = true;
+            // option payload
+            appendSubnegByte(c);
         }
         break;
     case TelnetStateEnum::SUBNEG_IAC:
         // seq. of two IACs
         if (c == TN_IAC) {
             state = TelnetStateEnum::SUBNEG;
-            subnegBuffer.append(c);
+            appendSubnegByte(c);
             commandBuffer.clear();
         }
         // IAC DO/DONT/WILL/WONT
@@ -1048,9 +1041,8 @@ void AbstractTelnet::onReadInternal2(AppendBuffer &cleanData, const uint8_t c)
         }
         // IAC SB within IAC SB - error - ignored
         else if (c == TN_SB) {
-            state = TelnetStateEnum::NORMAL;
-            commandBuffer.clear();
-            subnegBuffer.clear();
+            // The subnegotiation is dropped, its overflow with it.
+            resetTelnetReader();
         }
         // IAC fol. by something else than IAC, SB, SE, DO, DONT, WILL, WONT
         else {
@@ -1069,6 +1061,17 @@ void AbstractTelnet::onReadInternal2(AppendBuffer &cleanData, const uint8_t c)
         processTelnetCommand(commandBuffer);
         commandBuffer.clear();
         break;
+    }
+}
+
+void AbstractTelnet::appendSubnegByte(const uint8_t c)
+{
+    if (m_subnegBuffer.size() < MAX_SUBNEG_BYTES) {
+        m_subnegBuffer.append(c);
+    } else {
+        // A subnegotiation that never ends: what is past the cap is dropped, and the
+        // whole of it is ignored at its IAC SE.
+        m_subnegOverflow = true;
     }
 }
 
@@ -1140,10 +1143,21 @@ void AbstractTelnet::abandonCompression()
     m_inflateTelnet = false;
     m_recvdCompress = false;
     m_compressFailed = true;
+    // A telnet sequence the lost bytes left half read is dropped, so the plain text that
+    // follows is read as text.
+    resetTelnetReader();
     if (m_options.hisOptionState[OPT_COMPRESS2]) {
         m_options.hisOptionState[OPT_COMPRESS2] = false;
         sendTelnetOption(TN_DONT, OPT_COMPRESS2);
     }
+}
+
+void AbstractTelnet::resetTelnetReader()
+{
+    m_state = TelnetStateEnum::NORMAL;
+    m_commandBuffer.clear();
+    m_subnegBuffer.clear();
+    m_subnegOverflow = false;
 }
 
 void AbstractTelnet::resetCompress()

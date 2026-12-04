@@ -281,6 +281,8 @@ protected:
 
 private:
     void onReadInternal2(AppendBuffer &, uint8_t);
+    /// Appends a payload byte to the subnegotiation being read, up to MAX_SUBNEG_BYTES.
+    void appendSubnegByte(uint8_t c);
 
     /** processes a telnet command (IAC ...) */
     void processTelnetCommand(const AppendBuffer &command);
@@ -292,5 +294,7 @@ private:
     NODISCARD int onReadInternalInflate(const char *, int, AppendBuffer &);
     void resetCompress();
     void abandonCompression();
+    /// Drops any telnet command or subnegotiation being read; what follows is read as text.
+    void resetTelnetReader();
     void processGA(AppendBuffer &cleanData);
 };

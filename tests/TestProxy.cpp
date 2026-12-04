@@ -15,6 +15,10 @@
 #include <QDebug>
 #include <QtTest/QtTest>
 
+#ifndef MMAPPER_NO_ZLIB
+#include <zlib.h>
+#endif
+
 void TestProxy::escapeTest()
 {
     QCOMPARE(GmcpUtils::escapeGmcpStringData(R"(12345)"), QString(R"(12345)"));
@@ -162,6 +166,27 @@ NODISCARD QByteArray bytesOf(std::initializer_list<unsigned char> list)
     return out;
 }
 
+#ifndef MMAPPER_NO_ZLIB
+// The start of a zlib stream holding these bytes, flushed so that all of them can be read.
+NODISCARD QByteArray deflated(const QByteArray &bytes)
+{
+    z_stream stream{};
+    if (deflateInit(&stream, Z_DEFAULT_COMPRESSION) != Z_OK) {
+        return {};
+    }
+    QByteArray out(static_cast<int>(deflateBound(&stream, static_cast<uLong>(bytes.size()))) + 64,
+                   '\0');
+    stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(bytes.data()));
+    stream.avail_in = static_cast<uInt>(bytes.size());
+    stream.next_out = reinterpret_cast<Bytef *>(out.data());
+    stream.avail_out = static_cast<uInt>(out.size());
+    (void) deflate(&stream, Z_SYNC_FLUSH);
+    out.resize(static_cast<int>(out.size() - stream.avail_out));
+    deflateEnd(&stream);
+    return out;
+}
+#endif
+
 } // namespace
 
 void TestProxy::telnetRobustTest()
@@ -169,6 +194,7 @@ void TestProxy::telnetRobustTest()
     // Nothing the server sends may abort or throw out of the telnet reader.
     constexpr unsigned char IAC = 255, WILL = 251, DO = 253, DONT = 254, SB = 250, SE = 240;
     constexpr unsigned char CHARSET = 42, COMPRESS2 = 86, STATUS = 5, TTABLE_IS = 4;
+    constexpr unsigned char IS = 0, SEND = 1;
 
     {
         // An unrequested CHARSET TTABLE-IS used to abort().
@@ -194,6 +220,17 @@ void TestProxy::telnetRobustTest()
         telnet.feed(bytesOf({IAC, WILL, COMPRESS2}));
         QVERIFY(!telnet.sent.contains(bytesOf({IAC, DO, COMPRESS2})));
     }
+    {
+        // A stream that breaks in the middle of a telnet sequence: the plain text after it
+        // is read as text, not as the rest of that sequence.
+        RobustTelnet telnet;
+        telnet.feed(bytesOf({IAC, WILL, COMPRESS2}));
+        telnet.feed(bytesOf({IAC, SB, COMPRESS2, IAC, SE})
+                    + deflated(bytesOf({IAC, SB, STATUS, SEND})));
+        telnet.feed(QByteArray(64, '\x7f'));
+        telnet.feed("plain text\r\n");
+        QVERIFY(telnet.text.contains("plain text"));
+    }
 #endif
     {
         // An empty subnegotiation (IAC SB IAC SE) read payload[0] of nothing.
@@ -208,12 +245,41 @@ void TestProxy::telnetRobustTest()
         telnet.feed(bytesOf({IAC, SB, STATUS, IAC, SE}) + "after\r\n");
         QVERIFY(telnet.text.contains("after"));
     }
+    // STATUS SEND is answered with IAC SB STATUS IS ... in any state, so whether a
+    // subnegotiation was processed shows in what was sent.
+    const QByteArray statusSend = bytesOf({IAC, SB, STATUS, SEND, IAC, SE});
+    const QByteArray statusIs = bytesOf({IAC, SB, STATUS, IS});
+    const qsizetype overCap = 5 * 1024 * 1024;
     {
-        // A subnegotiation over the size cap is dropped whole; the text after it is read.
+        // A subnegotiation over the size cap is dropped whole (had it been buffered whole,
+        // the STATUS SEND would be answered); the text and subnegotiation after it are read.
         RobustTelnet telnet;
-        telnet.feed(bytesOf({IAC, SB, CHARSET}) + QByteArray(5 * 1024 * 1024, 'x')
-                    + bytesOf({IAC, SE}) + "after\r\n");
+        telnet.feed(bytesOf({IAC, SB, STATUS, SEND}) + QByteArray(overCap, 'x') + bytesOf({IAC, SE})
+                    + "after\r\n");
         QVERIFY(telnet.text.contains("after"));
+        QVERIFY(!telnet.sent.contains(statusIs));
+        telnet.feed(statusSend);
+        QVERIFY(telnet.sent.contains(statusIs));
+    }
+    {
+        // Escaped IACs (IAC IAC) count against the cap as well.
+        RobustTelnet telnet;
+        QByteArray escaped;
+        escaped.fill(static_cast<char>(IAC), 2 * overCap);
+        telnet.feed(bytesOf({IAC, SB, STATUS, SEND}) + escaped + bytesOf({IAC, SE}) + "after\r\n");
+        QVERIFY(telnet.text.contains("after"));
+        QVERIFY(!telnet.sent.contains(statusIs));
+        telnet.feed(statusSend);
+        QVERIFY(telnet.sent.contains(statusIs));
+    }
+    {
+        // An oversized subnegotiation cut short by a nested IAC SB does not cost the next one.
+        RobustTelnet telnet;
+        telnet.feed(bytesOf({IAC, SB, STATUS, SEND}) + QByteArray(overCap, 'x') + bytesOf({IAC, SB})
+                    + "after\r\n");
+        QVERIFY(telnet.text.contains("after"));
+        telnet.feed(statusSend);
+        QVERIFY(telnet.sent.contains(statusIs));
     }
 }
 
