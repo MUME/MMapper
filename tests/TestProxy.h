@@ -21,4 +21,5 @@ private Q_SLOTS:
     static void gmcpModuleTest();
     static void telnetFilterTest();
     static void newEnvironTest();
+    static void telnetRobustTest();
 };

@@ -4,12 +4,14 @@
 #include "TestProxy.h"
 
 #include "../src/global/TextUtils.h"
+#include "../src/proxy/AbstractTelnet.h"
 #include "../src/proxy/GmcpMessage.h"
 #include "../src/proxy/GmcpModule.h"
 #include "../src/proxy/GmcpUtils.h"
 #include "../src/proxy/NewEnviron.h"
 #include "../src/proxy/telnetfilter.h"
 
+#include <QByteArray>
 #include <QDebug>
 #include <QtTest/QtTest>
 
@@ -130,6 +132,89 @@ void TestProxy::newEnvironTest()
     QCOMPARE(empty.size(), size_t{2});
     QCOMPARE(empty[0].value, std::optional<QByteArray>{QByteArray{}});
     QVERIFY(!empty[1].value.has_value());
+}
+
+namespace { // anonymous
+
+class NODISCARD RobustTelnet final : public AbstractTelnet
+{
+public:
+    QByteArray sent;
+    QByteArray text;
+
+    RobustTelnet()
+        : AbstractTelnet(TextCodecStrategyEnum::FORCE_UTF_8, TelnetTermTypeBytes{"unknown"})
+    {}
+
+    void feed(const QByteArray &bytes) { onReadInternal(TelnetIacBytes{bytes}); }
+
+private:
+    void virt_sendRawData(const TelnetIacBytes &data) final { sent += data.getQByteArray(); }
+    void virt_sendToMapper(const RawBytes &data, bool) final { text += data.getQByteArray(); }
+};
+
+NODISCARD QByteArray bytesOf(std::initializer_list<unsigned char> list)
+{
+    QByteArray out;
+    for (const unsigned char c : list) {
+        out.append(static_cast<char>(c));
+    }
+    return out;
+}
+
+} // namespace
+
+void TestProxy::telnetRobustTest()
+{
+    // Nothing the server sends may abort or throw out of the telnet reader.
+    constexpr unsigned char IAC = 255, WILL = 251, DO = 253, DONT = 254, SB = 250, SE = 240;
+    constexpr unsigned char CHARSET = 42, COMPRESS2 = 86, STATUS = 5, TTABLE_IS = 4;
+
+    {
+        // An unrequested CHARSET TTABLE-IS used to abort().
+        RobustTelnet telnet;
+        telnet.feed(bytesOf({IAC, WILL, CHARSET}));
+        telnet.feed(bytesOf({IAC, SB, CHARSET, TTABLE_IS, 1, ';'}) + "UTF-8;8;1;"
+                    + bytesOf({IAC, SE}) + "still here\r\n");
+        QVERIFY(telnet.text.contains("still here"));
+    }
+#ifndef MMAPPER_NO_ZLIB
+    {
+        // A corrupt MCCP2 stream used to throw (or assert): compression is turned off instead.
+        RobustTelnet telnet;
+        telnet.feed(bytesOf({IAC, WILL, COMPRESS2}));
+        telnet.sent.clear();
+        telnet.feed(bytesOf({IAC, SB, COMPRESS2, IAC, SE}) + QByteArray(64, '\x7f'));
+        QVERIFY(telnet.sent.contains(bytesOf({IAC, DONT, COMPRESS2})));
+        telnet.feed("plain text\r\n");
+        QVERIFY(telnet.text.contains("plain text"));
+
+        // ... and is not accepted again on this connection.
+        telnet.sent.clear();
+        telnet.feed(bytesOf({IAC, WILL, COMPRESS2}));
+        QVERIFY(!telnet.sent.contains(bytesOf({IAC, DO, COMPRESS2})));
+    }
+#endif
+    {
+        // An empty subnegotiation (IAC SB IAC SE) read payload[0] of nothing.
+        RobustTelnet telnet;
+        telnet.feed(bytesOf({IAC, SB, IAC, SE}) + "after\r\n");
+        QVERIFY(telnet.text.contains("after"));
+    }
+    {
+        // A one-byte STATUS subnegotiation read payload[1] of nothing.
+        RobustTelnet telnet;
+        telnet.feed(bytesOf({IAC, WILL, STATUS}));
+        telnet.feed(bytesOf({IAC, SB, STATUS, IAC, SE}) + "after\r\n");
+        QVERIFY(telnet.text.contains("after"));
+    }
+    {
+        // A subnegotiation over the size cap is dropped whole; the text after it is read.
+        RobustTelnet telnet;
+        telnet.feed(bytesOf({IAC, SB, CHARSET}) + QByteArray(5 * 1024 * 1024, 'x')
+                    + bytesOf({IAC, SE}) + "after\r\n");
+        QVERIFY(telnet.text.contains("after"));
+    }
 }
 
 QTEST_MAIN(TestProxy)
