@@ -29,10 +29,13 @@ public:
             if (m_doc.isArray() || m_doc.isObject() || json.isEmpty())
                 return std::nullopt;
 
-            // e.g. a top-level string like Comm.Channel.Enable "tales" is not a number
+            // e.g. a top-level string like Comm.Channel.Enable "tales" is not a number;
+            // only try what std::stoul accepts: optional spaces and sign, then a digit
             const auto &str = json.getStdStringUtf8();
-            const auto first = str.find_first_not_of(" \t\r\n");
-            if (first == std::string::npos || str[first] < '0' || str[first] > '9')
+            auto first = str.find_first_not_of(" \t\r\n");
+            if (first != std::string::npos && (str[first] == '-' || str[first] == '+'))
+                ++first;
+            if (first >= str.size() || str[first] < '0' || str[first] > '9')
                 return std::nullopt;
 
             // Qt's Json parser doesn't support integers at the top level of a document

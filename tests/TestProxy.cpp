@@ -64,6 +64,22 @@ void TestProxy::gmcpModuleTest()
     QVERIFY(module3.isSupported());
 }
 
+void TestProxy::gmcpNumberBodyTest()
+{
+    const auto number = [](const char *const raw) {
+        return GmcpMessage::fromRawBytes(QByteArray{raw}).getJsonDocument()->getInt();
+    };
+
+    QCOMPARE(number("Room.Chars.Remove 1 "), std::optional<int32_t>{1});
+    QCOMPARE(number("Room.Chars.Remove -5"), std::optional<int32_t>{-5});
+    QCOMPARE(number("Room.Chars.Remove +7"), std::optional<int32_t>{7});
+
+    // a bare JSON string is not a number, and is no reason to warn
+    QTest::failOnWarning(QRegularExpression{"Exception in number parsing"});
+    QCOMPARE(number(R"(Comm.Channel.Enable "tales")"), std::optional<int32_t>{});
+    QCOMPARE(number("Comm.Channel.Enable -"), std::optional<int32_t>{});
+}
+
 void TestProxy::telnetFilterTest()
 {
     test::test_telnetfilter();

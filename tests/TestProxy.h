@@ -19,6 +19,7 @@ private Q_SLOTS:
     static void gmcpMessageDeserializeTest();
     static void gmcpMessageSerializeTest();
     static void gmcpModuleTest();
+    static void gmcpNumberBodyTest();
     static void telnetFilterTest();
     static void newEnvironTest();
 };
