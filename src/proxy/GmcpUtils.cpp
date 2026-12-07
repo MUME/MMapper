@@ -7,6 +7,7 @@
 #include "../global/Consts.h"
 #include "../global/TextUtils.h"
 #include "../global/tests.h"
+#include "GmcpMessage.h"
 
 #include <sstream>
 
@@ -47,6 +48,31 @@ QString escapeGmcpStringData(const QString &str)
         } else {
             result.append(c);
         }
+    }
+    return result;
+}
+
+std::vector<GmcpMessage> makeCommChannelEnableMessages(const GmcpMessage &list)
+{
+    std::vector<GmcpMessage> result;
+    if (!list.isCommChannelList() || !list.getJsonDocument()) {
+        return result;
+    }
+    const auto optArray = list.getJsonDocument()->getArray();
+    if (!optArray) {
+        return result;
+    }
+    for (const auto &entry : optArray.value()) {
+        const auto optObj = entry.getObject();
+        if (!optObj) {
+            continue;
+        }
+        const auto optName = optObj->getString("name");
+        if (!optName || optName->isEmpty()) {
+            continue;
+        }
+        const QString json = QString(C_DQUOTE) + escapeGmcpStringData(*optName) + C_DQUOTE;
+        result.emplace_back(GmcpMessageTypeEnum::COMM_CHANNEL_ENABLE, GmcpJson{json});
     }
     return result;
 }

@@ -478,6 +478,13 @@ void MudTelnet::virt_receiveGmcpMessage(const GmcpMessage &msg)
         return;
     }
 
+    if (msg.isCommChannelList()) {
+        // MUME only sends Comm.Channel.Text for channels that have been enabled
+        for (const GmcpMessage &enable : GmcpUtils::makeCommChannelEnableMessages(msg)) {
+            sendGmcpMessage(enable);
+        }
+    }
+
     m_outputs.onRelayGmcpFromMudToUser(msg);
 }
 
@@ -545,6 +552,9 @@ void MudTelnet::resetGmcpModules()
 
     // Following modules are enabled by default
     receiveGmcpModule(GmcpModule{GmcpModuleTypeEnum::CHAR, GmcpModuleVersion{1}}, true);
+    // Always requested: UserTelnet filters supported modules out of the client's request,
+    // so clients that use Comm.Channel today would otherwise lose it.
+    receiveGmcpModule(GmcpModule{GmcpModuleTypeEnum::COMM_CHANNEL, GmcpModuleVersion{1}}, true);
     receiveGmcpModule(GmcpModule{GmcpModuleTypeEnum::EVENT, GmcpModuleVersion{1}}, true);
     receiveGmcpModule(GmcpModule{GmcpModuleTypeEnum::EXTERNAL_DISCORD, GmcpModuleVersion{1}}, true);
     receiveGmcpModule(GmcpModule{GmcpModuleTypeEnum::GROUP, GmcpModuleVersion{1}}, true);

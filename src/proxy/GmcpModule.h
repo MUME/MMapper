@@ -12,11 +12,10 @@
 #include <string>
 #include <unordered_set>
 
-// TODO: Comm
-
 // X(UPPER_CASE, CamelCase, "normalized name", "friendly name")
 #define XFOREACH_GMCP_MODULE_TYPE(X) \
     X(CHAR, Char, "char", "Char") \
+    X(COMM_CHANNEL, CommChannel, "comm.channel", "Comm.Channel") \
     X(EVENT, Event, "event", "Event") \
     X(GROUP, Group, "group", "Group") \
     X(EXTERNAL_DISCORD, ExternalDiscord, "external.discord", "External.Discord") \
@@ -35,7 +34,7 @@ enum class NODISCARD GmcpModuleTypeEnum : uint8_t {
 #define X_COUNT(...) +1
 static constexpr const size_t NUM_GMCP_MODULES = XFOREACH_GMCP_MODULE_TYPE(X_COUNT);
 #undef X_COUNT
-static_assert(NUM_GMCP_MODULES == 7);
+static_assert(NUM_GMCP_MODULES == 8);
 static_assert(NUM_GMCP_MODULES == enums::to_underlying(GmcpModuleTypeEnum::UNKNOWN));
 DEFINE_ENUM_COUNT(GmcpModuleTypeEnum, NUM_GMCP_MODULES)
 

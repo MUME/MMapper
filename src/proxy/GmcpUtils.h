@@ -4,10 +4,15 @@
 
 #include "../global/macros.h"
 
+#include <vector>
+
+class GmcpMessage;
 class QString;
 
 namespace GmcpUtils {
 NODISCARD QString escapeGmcpStringData(const QString &);
+// One Comm.Channel.Enable per channel named in a Comm.Channel.List message.
+NODISCARD std::vector<GmcpMessage> makeCommChannelEnableMessages(const GmcpMessage &list);
 } // namespace GmcpUtils
 
 namespace test {
