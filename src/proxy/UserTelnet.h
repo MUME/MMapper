@@ -8,6 +8,8 @@
 
 #include <QByteArray>
 #include <QObject>
+#include <QSet>
+#include <QString>
 
 struct NODISCARD UserTelnetOutputs
 {
@@ -54,6 +56,9 @@ private:
         /** All GMCP modules */
         GmcpModuleSet modules;
     } m_gmcp{};
+
+    /** Comm.Channel channels the user's client enabled itself */
+    QSet<QString> m_commChannels;
 
 private:
     UserTelnetOutputs &m_outputs;

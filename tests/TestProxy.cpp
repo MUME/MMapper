@@ -80,6 +80,72 @@ void TestProxy::gmcpNumberBodyTest()
     QCOMPARE(number("Comm.Channel.Enable -"), std::optional<int32_t>{});
 }
 
+void TestProxy::gmcpCommChannelTest()
+{
+    GmcpModule module("Comm.Channel 1");
+    QCOMPARE(mmqt::toQByteArrayUtf8(module.getNormalizedName()), QByteArray("comm.channel"));
+    QCOMPARE(module.getVersion().asUint32(), 1u);
+    QVERIFY(module.isSupported());
+    QVERIFY(module.getType() == GmcpModuleTypeEnum::COMM_CHANNEL);
+
+    // captured from MUME
+    const GmcpMessage list = GmcpMessage::fromRawBytes(
+        R"(Comm.Channel.List [{"caption":"Tales","command":"narrate","name":"tales"},)"
+        R"({"caption":"Whispers","command":"whisper","name":"whispers"},)"
+        R"({"caption":"Tells","command":"tell","name":"tells"},)"
+        R"({"caption":"Prayers","command":"pray","name":"prayers"},)"
+        R"({"caption":"Songs","command":"sing","name":"songs"},)"
+        R"({"caption":"Questions","command":"ask","name":"questions"},)"
+        R"({"caption":"Says","command":"say","name":"says"},)"
+        R"({"caption":"Socials","command":"smile","name":"socials"},)"
+        R"({"caption":"Emotes","command":"emote","name":"emotes"},)"
+        R"({"caption":"Yells","command":"yell","name":"yells"}])");
+    QVERIFY(list.isCommChannelList());
+
+    const auto enables = GmcpUtils::makeCommChannelEnableMessages(list);
+    QCOMPARE(enables.size(), size_t{10});
+    QVERIFY(enables.front().isCommChannelEnable());
+    QCOMPARE(enables.front().toRawBytes(), QByteArray(R"(Comm.Channel.Enable "tales")"));
+    QCOMPARE(enables.back().toRawBytes(), QByteArray(R"(Comm.Channel.Enable "yells")"));
+
+    // entries without a usable name are skipped; other messages give nothing
+    const GmcpMessage odd = GmcpMessage::fromRawBytes(
+        R"(Comm.Channel.List [{"caption":"No name"},{"name":""},"tells",{"name":"a\"b"}])");
+    const auto oddEnables = GmcpUtils::makeCommChannelEnableMessages(odd);
+    QCOMPARE(oddEnables.size(), size_t{1});
+    QCOMPARE(oddEnables.front().toRawBytes(), QByteArray(R"(Comm.Channel.Enable "a\"b")"));
+    QVERIFY(GmcpUtils::makeCommChannelEnableMessages(GmcpMessage::fromRawBytes("Comm.Channel.List"))
+                .empty());
+    QVERIFY(GmcpUtils::makeCommChannelEnableMessages(
+                GmcpMessage::fromRawBytes(R"(Char.Name {"name":"tales"})"))
+                .empty());
+
+    // captured from MUME (talker renamed)
+    const GmcpMessage text = GmcpMessage::fromRawBytes(
+        R"(Comm.Channel.Text {"channel":"tells","talker":"Bilbo","talker-type":"player",)"
+        R"("text":"\u001b[3mBilbo\u001b[0m tells you 'no'"})");
+    QVERIFY(text.isCommChannelText());
+    QVERIFY(GmcpMessage::fromRawBytes(R"(Comm.Channel.Enable "tales")").isCommChannelEnable());
+
+    // a name listed twice is enabled once
+    const GmcpMessage twice = GmcpMessage::fromRawBytes(
+        R"(Comm.Channel.List [{"name":"tales"},{"name":"tells"},{"name":"tales"}])");
+    QCOMPARE(GmcpUtils::makeCommChannelEnableMessages(twice).size(), size_t{2});
+
+    // the channel of a message, used to forward only what the client enabled
+    using OptName = std::optional<QString>;
+    const auto channelOf = [](const char *const raw) {
+        return GmcpUtils::getCommChannelName(GmcpMessage::fromRawBytes(QByteArray{raw}));
+    };
+    QCOMPARE(GmcpUtils::getCommChannelName(text), OptName{"tells"});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable "tales")"), OptName{"tales"});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable "a\"b")"), OptName{"a\"b"});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable ["tales"])"), OptName{});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable)"), OptName{});
+    QCOMPARE(channelOf(R"(Comm.Channel.Text {"text":"no channel"})"), OptName{});
+    QCOMPARE(channelOf(R"(Comm.Channel.List [{"name":"tales"}])"), OptName{});
+}
+
 void TestProxy::telnetFilterTest()
 {
     test::test_telnetfilter();
