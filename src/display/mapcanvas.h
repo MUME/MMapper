@@ -370,6 +370,8 @@ public:
 
 public:
     void slot_rebuildMeshes() { requestForceUpdateMeshes(); }
+    // Seasonal tiles became available (WASM: the asset manifest arrived).
+    void slot_seasonalTilesChanged();
     void infomarksChanged();
     void layerChanged();
     void slot_mapChanged();

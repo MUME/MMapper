@@ -22,6 +22,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QSet>
+#include <QTimer>
 #include <QUrl>
 #include <QtGlobal>
 
@@ -162,6 +163,82 @@ void MediaLibrary::processManifest(const QByteArray &data, const QString &dir)
     }
     qInfo() << "Loaded manifest with" << arr.size() << "assets.";
     emit sig_mediaChanged();
+}
+
+namespace { // anonymous
+// Manifest keys are "<dir>/<basename>" without the extension.
+NODISCARD QString manifestKey(const QString &relPath)
+{
+    const QFileInfo info(relPath);
+    return info.path() == "." ? info.completeBaseName()
+                              : info.path() + "/" + info.completeBaseName();
+}
+} // namespace
+
+// The manifest key drops the extension, so verify the listed file is the one requested.
+// Returns the URL, or an empty string if the exact path isn't listed (or not WASM).
+QString MediaLibrary::listedUrl(const QString &relPath) const
+{
+    if constexpr (CURRENT_PLATFORM != PlatformEnum::Wasm) {
+        return {};
+    }
+    const auto it = m_imageFiles.constFind(manifestKey(relPath));
+    if (it == m_imageFiles.constEnd() || !it.value().endsWith(relPath, Qt::CaseInsensitive)) {
+        return {};
+    }
+    return it.value();
+}
+
+bool MediaLibrary::hasAsset(const QString &relPath) const
+{
+    return !listedUrl(relPath).isEmpty();
+}
+
+bool MediaLibrary::hasAssetsUnder(const QString &relDirPrefix) const
+{
+    if constexpr (CURRENT_PLATFORM != PlatformEnum::Wasm) {
+        return false;
+    }
+    const auto it = m_imageFiles.lowerBound(relDirPrefix);
+    return it != m_imageFiles.end() && it.key().startsWith(relDirPrefix);
+}
+
+void MediaLibrary::fetchAssetShared(const QString &relPath, std::function<void(QByteArray)> callback)
+{
+    const QString url = listedUrl(relPath);
+    if (url.isEmpty()) {
+        callback({});
+        return;
+    }
+
+    if (auto it = m_sharedFetches.find(url); it != m_sharedFetches.end()) {
+        // Already downloading: share the result. Bounded by how many times a load is
+        // superseded during one download; superseded callbacks are no-ops.
+        it.value().push_back(std::move(callback));
+        return;
+    }
+    m_sharedFetches[url].push_back(std::move(callback));
+
+    // A stalled download must not hold a loader slot forever: aborting ends the reply with
+    // an error, which completes the callbacks with empty bytes.
+    constexpr int TRANSFER_TIMEOUT_MS = 30'000;
+    auto *reply = m_network->get(QNetworkRequest(QUrl(url)));
+    QTimer::singleShot(TRANSFER_TIMEOUT_MS, reply, [reply]() { reply->abort(); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, url]() {
+        auto callbacks = m_sharedFetches.take(url);
+
+        QByteArray data;
+        if (reply->error() == QNetworkReply::NoError) {
+            data = reply->readAll();
+        } else {
+            qWarning() << "Network error fetching" << url << ":" << reply->errorString();
+        }
+        reply->deleteLater();
+
+        for (const auto &cb : callbacks) {
+            cb(data);
+        }
+    });
 }
 
 void MediaLibrary::fetchAsync(const QString &path, std::function<void(const QByteArray &)> callback)

@@ -511,6 +511,24 @@ set_target_properties(
     COMPILE_FLAGS "${WARNING_FLAGS}"
 )
 add_test(NAME TestFilenames COMMAND TestFilenames)
+
+# Bounded streaming of sideloaded assets (WASM)
+set(TestAssetStreamLoader_SRCS
+    TestAssetStreamLoader.cpp
+    TestAssetStreamLoader.h
+    ../src/display/AssetStreamLoader.cpp
+)
+add_executable(TestAssetStreamLoader ${TestAssetStreamLoader_SRCS})
+add_dependencies(TestAssetStreamLoader mm_test mm_global)
+target_link_libraries(TestAssetStreamLoader mm_test mm_global Qt6::Gui Qt6::Test coverage_config)
+set_target_properties(
+    TestAssetStreamLoader PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+    COMPILE_FLAGS "${WARNING_FLAGS}"
+)
+add_test(NAME TestAssetStreamLoader COMMAND TestAssetStreamLoader)
 if(TARGET images_assets)
     # Validate the sideloaded seasonal tiles from the pinned images repository.
     add_dependencies(TestFilenames images_assets)

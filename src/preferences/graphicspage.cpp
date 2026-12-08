@@ -206,6 +206,12 @@ void GraphicsPage::slot_loadConfig()
     ui->weatherPrecipitationSlider->setValue(settings.weatherPrecipitationIntensity.get());
     ui->weatherTimeOfDaySlider->setValue(settings.weatherTimeOfDayIntensity.get());
 
+    slot_refreshSeasonalTilesets();
+}
+
+void GraphicsPage::slot_refreshSeasonalTilesets()
+{
+    const auto &settings = getConfig().canvas;
     {
         auto &combo = deref(ui->seasonalTilesetComboBox);
         combo.setEnabled(false);

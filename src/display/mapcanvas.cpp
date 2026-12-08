@@ -1406,6 +1406,12 @@ void MapCanvas::slot_mapChanged()
     m_frameManager.requestUpdate();
 }
 
+void MapCanvas::slot_seasonalTilesChanged()
+{
+    m_seasonal.requestUpdate();
+    m_frameManager.requestUpdate();
+}
+
 void MapCanvas::slot_requestUpdate()
 {
     m_frameManager.requestUpdate();

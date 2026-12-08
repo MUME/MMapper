@@ -73,6 +73,8 @@ set(mmapper_SRCS
     display/Filenames.cpp
     display/Filenames.h
     display/ResourceResolver.cpp
+    display/AssetStreamLoader.cpp
+    display/AssetStreamLoader.h
     display/SeasonalTileset.cpp
     display/SeasonalTileset.h
     display/IMapBatchesFinisher.cpp

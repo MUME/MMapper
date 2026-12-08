@@ -26,6 +26,8 @@
 #include <glm/glm.hpp>
 #include <glm/gtx/compatibility.hpp>
 
+#include <QFileInfo>
+
 MMTextureId allocateTextureId()
 {
     ABORT_IF_NOT_ON_MAIN_THREAD();
@@ -34,7 +36,6 @@ MMTextureId allocateTextureId()
 }
 
 namespace { // anonymous
-constexpr const int MAX_ARRAY_TILE_SIZE = 1024;
 
 struct NODISCARD Measurements final
 {
@@ -841,6 +842,60 @@ MapCanvasTexturesProxy getProxy(const MapCanvasTextures &mct)
 }
 } // namespace mctp
 
+std::vector<SeasonalTileInfo> listSeasonalTiles()
+{
+    std::vector<SeasonalTileInfo> result;
+    forEachSeasonalTile(MumeSeasonEnum::UNKNOWN, [&result](const QString &, const QString &orig) {
+        result.push_back(SeasonalTileInfo{QFileInfo(orig).fileName(), orig});
+    });
+    return result;
+}
+
+void prepareTerrainArray(const SharedMMTexture &target, const int size, const int numLayers)
+{
+    QOpenGLTexture &tex = deref(deref(target).get());
+    if (tex.isStorageAllocated() && tex.width() == size && tex.height() == size
+        && tex.layers() == numLayers) {
+        return;
+    }
+    if (tex.isCreated()) {
+        tex.destroy();
+    }
+    using Dir = QOpenGLTexture::CoordinateDirection;
+    tex.setWrapMode(Dir::DirectionS, QOpenGLTexture::WrapMode::MirroredRepeat);
+    tex.setWrapMode(Dir::DirectionT, QOpenGLTexture::WrapMode::MirroredRepeat);
+    tex.setAutoMipMapGenerationEnabled(false);
+    tex.create();
+    tex.setSize(size, size, 1);
+    tex.setLayers(numLayers);
+    tex.setMipLevels(tex.maximumMipLevels());
+    tex.setFormat(QOpenGLTexture::TextureFormat::RGBA8_UNorm);
+    tex.allocateStorage(QOpenGLTexture::PixelFormat::RGBA, QOpenGLTexture::PixelType::UInt8);
+}
+
+void uploadTerrainArrayLayer(OpenGL &opengl,
+                             const SharedMMTexture &target,
+                             const int layer,
+                             QImage image)
+{
+    const QOpenGLTexture &tex = deref(deref(target).get());
+    const int size = tex.width();
+    image = image.convertToFormat(QImage::Format_RGBA8888).mirrored();
+    if (image.width() != size || image.height() != size) {
+        MMLOG_WARNING() << "[uploadTerrainArrayLayer] Layer " << layer << " has dimensions "
+                        << image.width() << "x" << image.height() << ", but the array expects "
+                        << size << "x" << size << ". Resizing.";
+        image = image.scaled(size, size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
+    opengl.uploadArrayLayer(target, layer, std::array{std::move(image)});
+}
+
+void finishTerrainArray(OpenGL &opengl, const SharedMMTexture &target, const bool wantTrilinear)
+{
+    opengl.generateMipmaps(target);
+    ::setTrilinear(target, wantTrilinear);
+}
+
 void reloadTerrainArray(OpenGL &opengl,
                         const SharedMMTexture &target,
                         const MumeSeasonEnum season,
@@ -860,24 +915,7 @@ void reloadTerrainArray(OpenGL &opengl,
     }
     const int targetSize = measurements.getWinner();
 
-    QOpenGLTexture &tex = deref(deref(target).get());
-    const int numLayers = static_cast<int>(sources.size());
-    if (!tex.isStorageAllocated() || tex.width() != targetSize || tex.height() != targetSize
-        || tex.layers() != numLayers) {
-        if (tex.isCreated()) {
-            tex.destroy();
-        }
-        using Dir = QOpenGLTexture::CoordinateDirection;
-        tex.setWrapMode(Dir::DirectionS, QOpenGLTexture::WrapMode::MirroredRepeat);
-        tex.setWrapMode(Dir::DirectionT, QOpenGLTexture::WrapMode::MirroredRepeat);
-        tex.setAutoMipMapGenerationEnabled(false);
-        tex.create();
-        tex.setSize(targetSize, targetSize, 1);
-        tex.setLayers(numLayers);
-        tex.setMipLevels(tex.maximumMipLevels());
-        tex.setFormat(QOpenGLTexture::TextureFormat::RGBA8_UNorm);
-        tex.allocateStorage(QOpenGLTexture::PixelFormat::RGBA, QOpenGLTexture::PixelType::UInt8);
-    }
+    prepareTerrainArray(target, targetSize, static_cast<int>(sources.size()));
 
     int pos = 0;
     for (const SharedMMTexture &src : sources) {
@@ -895,8 +933,7 @@ void reloadTerrainArray(OpenGL &opengl,
         opengl.uploadArrayLayer(target, pos++, std::array{std::move(image)});
     }
 
-    opengl.generateMipmaps(target);
-    ::setTrilinear(target, wantTrilinear);
+    finishTerrainArray(opengl, target, wantTrilinear);
 }
 
 void MapCanvas::updateTextures()

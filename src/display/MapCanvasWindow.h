@@ -188,6 +188,7 @@ public slots:
     void slot_moveMarker(RoomId id) { m_core.slot_moveMarker(id); }
 
     void slot_rebuildMeshes() { m_core.slot_rebuildMeshes(); }
+    void slot_seasonalTilesChanged() { m_core.slot_seasonalTilesChanged(); }
     void slot_mapChanged() { m_core.slot_mapChanged(); }
     void slot_requestUpdate() { m_core.slot_requestUpdate(); }
 };

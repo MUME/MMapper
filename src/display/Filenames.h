@@ -26,6 +26,8 @@ NODISCARD extern QString resolveResourceFilename(const QString &dir,
                                                  const QString &customResourcesDir,
                                                  const QString &assetsDir,
                                                  const QString &qrcPrefix = QStringLiteral(":"));
+// Directory name of a season under pixmaps/ ("summer" for UNKNOWN).
+NODISCARD extern const char *seasonSubdir(MumeSeasonEnum season);
 NODISCARD extern bool areSeasonalTilesetsAvailable();
 NODISCARD extern QString getSeasonalPixmapFilename(RoomTerrainEnum, MumeSeasonEnum);
 NODISCARD extern QString getSeasonalPixmapFilename(TaggedRoad, MumeSeasonEnum);
