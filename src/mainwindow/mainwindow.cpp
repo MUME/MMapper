@@ -14,11 +14,14 @@
 #include "../client/HotkeyManager.h"
 #include "../clock/mumeclock.h"
 #include "../clock/mumeclockwidget.h"
+#include "../clock/mumemoment.h"
+#include "../display/AssetStreamLoader.h"
 #include "../display/InfomarkSelection.h"
 #include "../display/MapCanvasData.h"
 #include "../display/MapCanvasWindow.h"
 #include "../display/mapwindow.h"
 #include "../global/AsyncTasks.h"
+#include "../global/ConfigConsts-Computed.h"
 #include "../global/PrintUtils.h"
 #include "../global/SendToUser.h"
 #include "../global/Version.h"
@@ -60,6 +63,7 @@
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QIcon>
+#include <QPointer>
 #include <QProgressDialog>
 #include <QSize>
 #include <QString>
@@ -165,6 +169,24 @@ MainWindow::MainWindow()
     });
 
     m_mediaLibrary = new MediaLibrary(this);
+    if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
+        // Sideloaded assets (e.g. seasonal tiles) are streamed over HTTP instead of embedded
+        // in the binary or read from disk.
+        // The hook outlives this window's children, hence the guarded pointer.
+        const QPointer<MediaLibrary> media = m_mediaLibrary;
+        setAssetSource(
+            AssetSource{[media](const QString &prefix) {
+                            return media && media->hasAssetsUnder(prefix);
+                        },
+                        [media](const QString &path) { return media && media->hasAsset(path); },
+                        [media](const QString &path, std::function<void(QByteArray)> cb) {
+                            if (media) {
+                                media->fetchAssetShared(path, std::move(cb));
+                            } else {
+                                cb({});
+                            }
+                        }});
+    }
     m_audioManager = new AudioManager(deref(m_mediaLibrary), deref(m_gameObserver), this);
 
     // Window -> Side Panels -> Log Panel
@@ -583,6 +605,10 @@ void MainWindow::wireConnections()
 
     connect(m_mapData, &MapData::sig_log, this, &MainWindow::slot_log);
     connect(canvas, &MapCanvasWindow::sig_log, this, &MainWindow::slot_log);
+    connect(m_mediaLibrary,
+            &MediaLibrary::sig_mediaChanged,
+            canvas,
+            &MapCanvasWindow::slot_seasonalTilesChanged);
 
     connect(m_mapData, &MapData::sig_onDataChanged, this, [this]() { this->updateMapModified(); });
 
@@ -1740,6 +1766,11 @@ void MainWindow::slot_onPreferences()
                 &ConfigDialog::sig_groupSettingsChanged,
                 m_groupManager,
                 &Mmapper2Group::slot_groupSettingsChanged);
+        // The asset manifest (WASM) can arrive while Preferences is open.
+        connect(m_mediaLibrary,
+                &MediaLibrary::sig_mediaChanged,
+                configDialog,
+                &ConfigDialog::sig_seasonalTilesetsChanged);
         connect(configDialog, &QDialog::finished, this, [this](MAYBE_UNUSED int result) {
             m_configDialog.reset();
         });

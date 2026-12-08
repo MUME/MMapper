@@ -9,7 +9,17 @@
 
 namespace { // anonymous
 
-NODISCARD const char *seasonSubdir(const MumeSeasonEnum season)
+NODISCARD QString stripTrailingSlash(QString path)
+{
+    while (path.size() > 1 && path.endsWith('/')) {
+        path.chop(1);
+    }
+    return path;
+}
+
+} // namespace
+
+const char *seasonSubdir(const MumeSeasonEnum season)
 {
     switch (season) {
     case MumeSeasonEnum::SPRING:
@@ -25,16 +35,6 @@ NODISCARD const char *seasonSubdir(const MumeSeasonEnum season)
     }
     return "summer";
 }
-
-NODISCARD QString stripTrailingSlash(QString path)
-{
-    while (path.size() > 1 && path.endsWith('/')) {
-        path.chop(1);
-    }
-    return path;
-}
-
-} // namespace
 
 QString resolveResourceFilename(const QString &dir,
                                 const QString &name,

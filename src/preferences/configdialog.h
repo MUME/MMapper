@@ -65,4 +65,5 @@ signals:
     void sig_graphicsSettingsChanged();
     void sig_groupSettingsChanged();
     void sig_loadConfig();
+    void sig_seasonalTilesetsChanged();
 };

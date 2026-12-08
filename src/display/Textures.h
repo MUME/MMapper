@@ -11,7 +11,9 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
+#include <QImage>
 #include <QOpenGLTexture>
 #include <QString>
 #include <QtGui/qopengl.h>
@@ -265,6 +267,25 @@ void reloadTerrainArray(OpenGL &opengl,
                         const SharedMMTexture &target,
                         MumeSeasonEnum season,
                         bool wantTrilinear);
+
+// Incremental variant of reloadTerrainArray for streaming a season in over many frames
+// (WASM). Allocate the target once, upload layers as they arrive, then finish.
+// Largest tile edge accepted for texture arrays (stays well within GL_MAX_TEXTURE_SIZE).
+inline constexpr const int MAX_ARRAY_TILE_SIZE = 1024;
+
+struct NODISCARD SeasonalTileInfo final
+{
+    QString name;         // e.g. "terrain-forest.png"
+    QString originalPath; // the non-seasonal tile; fallback when the seasonal one is unavailable
+};
+// One entry per array layer, in layer order (terrain, then roads, then trails).
+NODISCARD std::vector<SeasonalTileInfo> listSeasonalTiles();
+// Creates GL storage for a size x size, numLayers array unless it already matches.
+void prepareTerrainArray(const SharedMMTexture &target, int size, int numLayers);
+// Uploads one decoded tile (resized if its dimensions differ from the array's).
+void uploadTerrainArrayLayer(OpenGL &opengl, const SharedMMTexture &target, int layer, QImage image);
+// Generates mipmaps and applies the filtering mode once every layer has been uploaded.
+void finishTerrainArray(OpenGL &opengl, const SharedMMTexture &target, bool wantTrilinear);
 
 namespace mctp {
 

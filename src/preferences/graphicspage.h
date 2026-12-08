@@ -42,6 +42,8 @@ signals:
 
 public slots:
     void slot_loadConfig();
+    // The seasonal tilesets may have become available (WASM: the asset manifest arrived).
+    void slot_refreshSeasonalTilesets();
     void slot_drawNeedsUpdateStateChanged(int);
     void slot_drawNotMappedExitsStateChanged(int);
     void slot_drawDoorNamesStateChanged(int);

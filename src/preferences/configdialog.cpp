@@ -146,6 +146,10 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
 
     connect(this, &ConfigDialog::sig_loadConfig, generalPage, &GeneralPage::slot_loadConfig);
     connect(this, &ConfigDialog::sig_loadConfig, graphicsPage, &GraphicsPage::slot_loadConfig);
+    connect(this,
+            &ConfigDialog::sig_seasonalTilesetsChanged,
+            graphicsPage,
+            &GraphicsPage::slot_refreshSeasonalTilesets);
     connect(this, &ConfigDialog::sig_loadConfig, parserPage, &ParserPage::slot_loadConfig);
     connect(this, &ConfigDialog::sig_loadConfig, clientPage, &ClientPage::slot_loadConfig);
     connect(this, &ConfigDialog::sig_loadConfig, autoLogPage, &AutoLogPage::slot_loadConfig);

@@ -11,6 +11,7 @@
 #include "../global/EnumIndexedArray.h"
 #include "../global/NullPointerException.h"
 #include "../parser/AbstractParser-Commands.h"
+#include "AssetStreamLoader.h"
 
 #include <memory>
 #include <mutex>
@@ -222,6 +223,19 @@ QString getPixmapFilename(const TaggedTrail x)
 
 bool areSeasonalTilesetsAvailable()
 {
+    if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
+        // Tiles are streamed over HTTP; they are available once the manifest lists them.
+        const AssetSource *const source = getAssetSource();
+        if (source == nullptr || !source->hasAnyUnder) {
+            return false;
+        }
+        for (const char *const season : {"spring", "summer", "autumn", "winter"}) {
+            if (source->hasAnyUnder(QString("pixmaps/%1/").arg(season))) {
+                return true;
+            }
+        }
+        return false;
+    }
     const QString assets = getAssetsPath();
     const QString custom = getConfig().canvas.resourcesDirectory;
     for (const char *const season : {"spring", "summer", "autumn", "winter"}) {

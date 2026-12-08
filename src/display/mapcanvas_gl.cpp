@@ -129,6 +129,7 @@ void MapCanvas::hostCleanupGL()
 
     // note: m_batchedMeshes co-owns textures created by MapCanvasData,
     // and it also owns the lifetime of some OpenGL objects (e.g. VBOs).
+    m_seasonal.cancelLoad();
     m_seasonal.finishFade(m_textures);
     m_batches.resetExistingMeshesAndIgnorePendingRemesh();
     m_weather.cleanup();
@@ -393,6 +394,8 @@ bool MapCanvas::hostInitializeGL()
         m_seasonal.requestUpdate();
         m_frameManager.requestUpdate();
     };
+    // Streamed tiles arrive asynchronously; each arrival paints a frame that uploads them.
+    m_seasonal.setRepaintCallback([this]() { m_frameManager.requestUpdate(); });
     m_observer.sig2_seasonChanged.connect(m_lifetime, [requestSeasonReload](MumeSeasonEnum) {
         requestSeasonReload();
     });
