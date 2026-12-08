@@ -8,11 +8,13 @@
 #include "../global/Timer.h"
 #include "../global/logging.h"
 #include "../global/progresscounter.h"
+#include "../global/thread_utils.h"
 #include "InvalidMapOperation.h"
 #include "RawExit.h"
 #include "RawRoom.h"
 
-#include <set>
+#include <algorithm>
+#include <functional>
 #include <vector>
 
 template<typename Result, typename Input, typename Convert>
@@ -82,6 +84,17 @@ std::vector<RawRoom> Remapping::convertToInternal(const std::vector<ExternalRawR
     return result;
 }
 
+std::vector<RawRoom> Remapping::convertToInternal(const std::vector<ExternalRawRoom> &input,
+                                                  ProgressCounter &pc) const
+{
+    DECL_TIMER(t, "convertToInternal (parallel)");
+    std::vector<RawRoom> result(input.size());
+    thread_utils::parallel_for_each(input, pc, [this, &result, &input](const ExternalRawRoom &room) {
+        result[static_cast<size_t>(&room - &input[0])] = convertToInternal(room);
+    });
+    return result;
+}
+
 NODISCARD ExternalRoomId Remapping::convertToExternal(const RoomId id) const
 {
     const uint32_t pos = id.asUint32();
@@ -134,18 +147,51 @@ Remapping Remapping::computeFrom(const std::vector<ExternalRawRoom> &input)
     DECL_TIMER(t, "building RoomId mapping");
     Remapping remapping;
 
-    std::set<ExternalRoomId> seen;
-    for (const auto &r : input) {
-        seen.insert(r.id);
-        for (const auto &e : r.exits) {
-            for (const ExternalRoomId to : e.outgoing) {
-                seen.insert(to);
-            }
-            for (const ExternalRoomId from : e.incoming) {
-                seen.insert(from);
+    // Collect the unique external ids in ascending order. Ids are normally dense, so a
+    // bitmap is much cheaper than sorting (especially in debug builds).
+    const std::vector<ExternalRoomId> seen = std::invoke([&input]() {
+        // Walk the (nested) input once, collecting the ids into a flat vector.
+        std::vector<uint32_t> raw;
+        raw.reserve(input.size() * 3);
+        for (const auto &r : input) {
+            raw.push_back(r.id.asUint32());
+            for (const auto &e : r.exits) {
+                for (const ExternalRoomId to : e.outgoing) {
+                    raw.push_back(to.asUint32());
+                }
+                for (const ExternalRoomId from : e.incoming) {
+                    raw.push_back(from.asUint32());
+                }
             }
         }
-    }
+
+        std::vector<ExternalRoomId> result;
+        const uint32_t maxId = *std::max_element(raw.begin(), raw.end());
+
+        // Ids are normally dense, so marking them in a table is much cheaper than sorting
+        // (especially in debug builds); fall back to sorting if the ids are very sparse.
+        constexpr uint32_t MAX_TABLE_ID = 1u << 24; // 16 MiB
+        if (maxId < MAX_TABLE_ID) {
+            std::vector<uint8_t> present(static_cast<size_t>(maxId) + 1, uint8_t{0});
+            for (const uint32_t id : raw) {
+                present[id] = 1;
+            }
+            result.reserve(raw.size());
+            for (size_t i = 0; i < present.size(); ++i) {
+                if (present[i] != 0) {
+                    result.emplace_back(static_cast<uint32_t>(i));
+                }
+            }
+        } else {
+            std::sort(raw.begin(), raw.end());
+            raw.erase(std::unique(raw.begin(), raw.end()), raw.end());
+            result.reserve(raw.size());
+            for (const uint32_t id : raw) {
+                result.emplace_back(id);
+            }
+        }
+        return result;
+    });
 
     if ((false)) {
         MMLOG() << "# of unique roomids = " << seen.size();

@@ -6,8 +6,10 @@
 #include "XmlMapStorage.h"
 
 #include "../global/TextUtils.h"
+#include "../global/Timer.h"
 #include "../global/progresscounter.h"
 #include "../global/string_view_utils.h"
+#include "../global/thread_utils.h"
 #include "../global/utils.h"
 #include "../mainwindow/UpdateDialog.h"
 #include "../map/DoorFlags.h"
@@ -22,15 +24,17 @@
 #include "../mapdata/mapdata.h"
 #include "abstractmapstorage.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
-#include <QHash>
 #include <QMessageBox>
 #include <QString>
 #include <QStringView>
@@ -71,7 +75,7 @@ class NODISCARD Converter final
 {
 private:
     std::vector<std::vector<QString>> m_enumToStrings;
-    std::vector<QHash<QStringView, uint32_t>> m_stringToEnums;
+    std::vector<std::vector<std::pair<QString, uint32_t>>> m_stringToEnums;
 
 public:
     Converter();
@@ -166,7 +170,7 @@ Converter::Converter()
                     // we save the EXIT flag inverted => invert the name too
                     str = "NO_EXIT";
                 }
-                map[str] = val;
+                map.emplace_back(str, val);
             }
             ++val;
         }
@@ -197,9 +201,10 @@ std::optional<uint32_t> Converter::stringToEnum(const TypeEnum type, const QStri
     const auto index = static_cast<uint32_t>(type);
     if (index < m_stringToEnums.size()) {
         const auto &tmp = m_stringToEnums[index];
-        const auto iter = tmp.find(str);
-        if (iter != tmp.end()) {
-            return iter.value();
+        for (const auto &[key, val] : tmp) {
+            if (key == str) {
+                return val;
+            }
         }
     }
     return std::nullopt;
@@ -277,6 +282,7 @@ XmlMapStorage::~XmlMapStorage() = default;
 // ---------------------------- XmlMapStorage::loadData() ----------------------
 std::optional<RawMapLoadData> XmlMapStorage::virt_loadData()
 {
+    DECL_TIMER(t, "XmlMapStorage::virt_loadData");
     try {
         log("Loading data ...");
         QIODevice &device = getDevice();
@@ -289,6 +295,35 @@ std::optional<RawMapLoadData> XmlMapStorage::virt_loadData()
             std::max<int64_t>(1, device.size() / LOAD_PROGRESS_MAX));
 
         loadWorld(stream);
+
+        {
+            // Validating and sanitizing the room text is independent for each room, so do it
+            // in parallel.
+            auto &rooms = m_loading->result.rooms;
+            auto &roomStrings = m_loading->roomStrings;
+            assert(rooms.size() == roomStrings.size());
+            ProgressCounter &pc = getProgressCounter();
+            pc.setNewTask(ProgressMsg{"sanitizing room text"}, rooms.size());
+            thread_utils::parallel_for_each(rooms, pc, [&rooms, &roomStrings](ExternalRawRoom &room) {
+                auto &strings = roomStrings[static_cast<size_t>(&room - rooms.data())];
+                room.setName(mmqt::makeRoomName(strings.name));
+                if (strings.area) {
+                    room.setArea(mmqt::makeRoomArea(*strings.area));
+                }
+                if (strings.description) {
+                    room.setDescription(mmqt::makeRoomDesc(*strings.description));
+                }
+                if (strings.contents) {
+                    room.setContents(mmqt::makeRoomContents(*strings.contents));
+                }
+                if (strings.note) {
+                    room.setNote(mmqt::makeRoomNote(*strings.note));
+                }
+                strings = {}; // release the raw text as soon as it's converted
+            });
+            m_loading->roomStrings.clear();
+        }
+
         log("Finished loading.");
         return std::exchange(m_loading->result, {});
 
@@ -399,7 +434,8 @@ void XmlMapStorage::loadRoom(QXmlStreamReader &stream) const
     }
     room.setId(externalId);
     room.setServerId(serverId);
-    room.setName(mmqt::makeRoomName(attrs.value("name").toString()));
+    LoadedRoomStrings strings;
+    strings.name = attrs.value("name").toString();
 
     auto &exitList = room.exits;
     RoomLoadFlags loadFlags;
@@ -410,43 +446,43 @@ void XmlMapStorage::loadRoom(QXmlStreamReader &stream) const
         const auto &name = stream.name();
         if (name == QStringLiteral("area")) {
             throwIfDuplicate(stream, found, RoomElementEnum::AREA);
-            room.setArea(mmqt::makeRoomArea(loadString(stream)));
+            strings.area = loadStringView(stream, name).toString();
         } else if (name == QStringLiteral("align")) {
             throwIfDuplicate(stream, found, RoomElementEnum::ALIGN);
-            room.setAlignType(loadEnum<RoomAlignEnum>(stream));
+            room.setAlignType(loadEnum<RoomAlignEnum>(stream, name));
         } else if (name == QStringLiteral("contents")) {
             throwIfDuplicate(stream, found, RoomElementEnum::CONTENTS);
-            room.setContents(mmqt::makeRoomContents(loadString(stream)));
+            strings.contents = loadStringView(stream, name).toString();
         } else if (name == QStringLiteral("coord")) {
             throwIfDuplicate(stream, found, RoomElementEnum::POSITION);
             room.setPosition(loadCoordinate(stream));
         } else if (name == QStringLiteral("description")) {
             throwIfDuplicate(stream, found, RoomElementEnum::DESCRIPTION);
-            room.setDescription(mmqt::makeRoomDesc(loadString(stream)));
+            strings.description = loadStringView(stream, name).toString();
         } else if (name == QStringLiteral("exit")) {
             loadExit(stream, exitList);
         } else if (name == QStringLiteral("light")) {
             throwIfDuplicate(stream, found, RoomElementEnum::LIGHT);
-            room.setLightType(loadEnum<RoomLightEnum>(stream));
+            room.setLightType(loadEnum<RoomLightEnum>(stream, name));
         } else if (name == QStringLiteral("loadflag")) {
-            loadFlags |= loadEnum<RoomLoadFlagEnum>(stream);
+            loadFlags |= loadEnum<RoomLoadFlagEnum>(stream, name);
         } else if (name == QStringLiteral("mobflag")) {
-            mobFlags |= loadEnum<RoomMobFlagEnum>(stream);
+            mobFlags |= loadEnum<RoomMobFlagEnum>(stream, name);
         } else if (name == QStringLiteral("note")) {
             throwIfDuplicate(stream, found, RoomElementEnum::NOTE);
-            room.setNote(mmqt::makeRoomNote(loadString(stream)));
+            strings.note = loadStringView(stream, name).toString();
         } else if (name == QStringLiteral("portable")) {
             throwIfDuplicate(stream, found, RoomElementEnum::PORTABLE);
-            room.setPortableType(loadEnum<RoomPortableEnum>(stream));
+            room.setPortableType(loadEnum<RoomPortableEnum>(stream, name));
         } else if (name == QStringLiteral("ridable")) {
             throwIfDuplicate(stream, found, RoomElementEnum::RIDABLE);
-            room.setRidableType(loadEnum<RoomRidableEnum>(stream));
+            room.setRidableType(loadEnum<RoomRidableEnum>(stream, name));
         } else if (name == QStringLiteral("sundeath")) {
             throwIfDuplicate(stream, found, RoomElementEnum::SUNDEATH);
-            room.setSundeathType(loadEnum<RoomSundeathEnum>(stream));
+            room.setSundeathType(loadEnum<RoomSundeathEnum>(stream, name));
         } else if (name == QStringLiteral("terrain")) {
             throwIfDuplicate(stream, found, RoomElementEnum::TERRAIN);
-            room.setTerrainType(loadEnum<RoomTerrainEnum>(stream));
+            room.setTerrainType(loadEnum<RoomTerrainEnum>(stream, name));
         } else {
             qWarning().noquote().nospace()
                 << "At line " << stream.lineNumber() << ": ignoring unexpected XML element <"
@@ -458,6 +494,19 @@ void XmlMapStorage::loadRoom(QXmlStreamReader &stream) const
     room.setMobFlags(mobFlags);
 
     m_loading->result.rooms.emplace_back(std::move(room));
+    m_loading->roomStrings.emplace_back(std::move(strings));
+}
+
+// An id is canonical if it is a nonempty string of decimal digits without leading zeros
+// (except for "0" itself); this is equivalent to the old convert-back-and-compare check.
+NODISCARD static bool isCanonicalDecimal(const QStringView str)
+{
+    if (str.isEmpty() || (str.size() > 1 && str.front() == QLatin1Char('0'))) {
+        return false;
+    }
+    return std::all_of(str.begin(), str.end(), [](const QChar ch) {
+        return ch >= QLatin1Char('0') && ch <= QLatin1Char('9');
+    });
 }
 
 // convert string to RoomId
@@ -467,26 +516,20 @@ ExternalRoomId XmlMapStorage::loadExternalRoomId(QXmlStreamReader &stream, const
         throwErrorFmt(stream, R"(invalid room id "%1")", idstr.toString());
     };
 
-    std::optional<uint32_t> id = Converter::toInteger<uint32_t>(idstr);
-    if (!id.has_value()) {
+    if (!isCanonicalDecimal(idstr)) {
         fail();
     }
 
-    // convert number back to string, and compare the two:
-    // if they differ, room ID is invalid.
-    const ExternalRoomId result{id.value()};
-    if (idstr != externalRoomIdToString(result)) {
+    const std::optional<uint32_t> id = Converter::toInteger<uint32_t>(idstr);
+    if (!id.has_value()) {
         fail();
     }
-    return result;
+    return ExternalRoomId{id.value()};
 }
 
 // convert string to RoomId
 ServerRoomId XmlMapStorage::loadServerRoomId(QXmlStreamReader &stream, const QStringView idstr)
 {
-    // convert number back to string, and compare the two:
-    // if they differ, server ID is invalid.
-
     if (idstr.empty()) {
         return INVALID_SERVER_ROOMID;
     }
@@ -495,16 +538,15 @@ ServerRoomId XmlMapStorage::loadServerRoomId(QXmlStreamReader &stream, const QSt
         throwErrorFmt(stream, R"(invalid room server_id "%1")", idstr.toString());
     };
 
+    if (!isCanonicalDecimal(idstr)) {
+        fail();
+    }
+
     const std::optional<uint32_t> id = Converter::toInteger<uint32_t>(idstr);
     if (!id.has_value()) {
         fail();
     }
-
-    ServerRoomId result{id.value()};
-    if (idstr != serverRoomIdToString(result)) {
-        fail();
-    }
-    return result;
+    return ServerRoomId{id.value()};
 }
 
 // load current <coord> element
@@ -532,16 +574,19 @@ void XmlMapStorage::loadExit(QXmlStreamReader &stream, ExternalRawRoom::Exits &e
     DoorFlags doorFlags;
     ExitFlags exitFlags;
     ExternalRawExit &exit = exitList[dir];
-    exit.setDoorName(DoorName{attrs.value("doorname").toString()});
+    const auto &doorNameView = attrs.value("doorname");
+    const auto doorNameUtf8 = doorNameView.toUtf8();
+    exit.setDoorName(DoorName{
+        std::string_view{doorNameUtf8.constData(), static_cast<size_t>(doorNameUtf8.size())}});
 
     while (stream.readNextStartElement() && !stream.hasError()) {
         const auto &name = stream.name();
         if (name == QStringLiteral("to")) {
-            exit.outgoing.insert(loadExternalRoomId(stream, loadStringView(stream)));
+            exit.outgoing.insert(loadExternalRoomId(stream, loadStringView(stream, name)));
         } else if (name == QStringLiteral("doorflag")) {
-            doorFlags |= loadEnum<DoorFlagEnum>(stream);
+            doorFlags |= loadEnum<DoorFlagEnum>(stream, name);
         } else if (name == QStringLiteral("exitflag")) {
-            exitFlags |= loadEnum<ExitFlagEnum>(stream);
+            exitFlags |= loadEnum<ExitFlagEnum>(stream, name);
         } else {
             qWarning().noquote().nospace()
                 << "At line " << stream.lineNumber() << ": ignoring unexpected XML element <"
@@ -594,7 +639,7 @@ void XmlMapStorage::loadMarker(QXmlStreamReader &stream) const
         } else if (name == QStringLiteral("text")) {
             // load text only if type == TEXT
             if (type == InfomarkTypeEnum::TEXT) {
-                marker.setText(mmqt::makeInfomarkText(loadString(stream)));
+                marker.setText(mmqt::makeInfomarkText(loadStringView(stream, name)));
             }
         } else {
             qWarning().noquote().nospace()
@@ -629,11 +674,9 @@ void XmlMapStorage::loadMarker(QXmlStreamReader &stream) const
 
 // load current element, which is expected to contain ONLY the name of an enum value
 template<concepts::IsEnum ENUM>
-ENUM XmlMapStorage::loadEnum(QXmlStreamReader &stream)
+ENUM XmlMapStorage::loadEnum(QXmlStreamReader &stream, const QStringView name)
 {
-    // copy name in case it's somehow modified by loadStringView()
-    const auto name = stream.name();
-    const QStringView text = loadStringView(stream);
+    const QStringView text = loadStringView(stream, name);
     const std::optional<ENUM> e = conv.toEnum<ENUM>(text);
     if (!e.has_value()) {
         throwErrorFmt(stream, R"(invalid <%1> content "%2")", name.toString(), text.toString());
@@ -642,16 +685,8 @@ ENUM XmlMapStorage::loadEnum(QXmlStreamReader &stream)
 }
 
 // load current element, which is expected to contain ONLY text i.e. no attributes and no nested elements
-QString XmlMapStorage::loadString(QXmlStreamReader &stream)
+QStringView XmlMapStorage::loadStringView(QXmlStreamReader &stream, const QStringView name)
 {
-    return loadStringView(stream).toString();
-}
-
-// load current element, which is expected to contain ONLY text i.e. no attributes and no nested elements
-QStringView XmlMapStorage::loadStringView(QXmlStreamReader &stream)
-{
-    // copy name in case it's somehow modified by readNext()
-    const auto name = stream.name();
     if (stream.readNext() != QXmlStreamReader::Characters) {
         throwErrorFmt(stream, "invalid <%1>...</%1>", name.toString());
     }

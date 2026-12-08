@@ -5,6 +5,7 @@
 
 #include "../global/AnsiOstream.h"
 #include "../global/AnsiTextUtils.h"
+#include "../global/Timer.h"
 #include "../global/macros.h"
 #include "../global/utils.h"
 #include "../mapdata/mapdata.h"
@@ -157,7 +158,11 @@ std::optional<MapLoadData> loadMapData(AbstractMapStorage &storage)
 
     ProgressCounter &pc = storage.getProgressCounter();
     pc.setCurrentTask(ProgressMsg{/*"phase 1: "*/ "load from disk"});
-    std::optional<RawMapLoadData> opt_data = storage.loadData();
+    std::optional<RawMapLoadData> opt_data;
+    {
+        DECL_TIMER(t1, "storage.loadData");
+        opt_data = storage.loadData();
+    }
     if (!opt_data) {
         return std::nullopt;
     }
@@ -166,9 +171,11 @@ std::optional<MapLoadData> loadMapData(AbstractMapStorage &storage)
     pc.reset();
 
     pc.setCurrentTask(ProgressMsg{/*"phase 2: "*/ "construct map from raw rooms and infomarks"});
-    auto mapPair = Map::fromRooms(pc,
-                                  std::exchange(data.rooms, {}),
-                                  std::exchange(data.markers, {}));
+    MapPair mapPair;
+    {
+        DECL_TIMER(t2, "Map::fromRooms");
+        mapPair = Map::fromRooms(pc, std::exchange(data.rooms, {}), std::exchange(data.markers, {}));
+    }
 
     pc.setCurrentTask(ProgressMsg{"finished building map"});
 

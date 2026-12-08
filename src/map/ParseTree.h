@@ -4,10 +4,12 @@
 
 #include "../global/ImmUnorderedMap.h"
 #include "../global/macros.h"
+#include "../global/thread_utils.h"
 #include "PromptFlags.h"
 #include "RoomIdSet.h"
 #include "mmapper2room.h"
 
+#include <future>
 #include <ostream>
 #include <unordered_map>
 
@@ -76,9 +78,12 @@ struct NODISCARD ParseTree final
 
     void init(const ParseTreeInitializer &input)
     {
-        name_only.init(input.name_only);
-        desc_only.init(input.desc_only);
+        // The three maps are independent, so build them concurrently.
+        auto f1 = thread_utils::async_task([this, &input] { name_only.init(input.name_only); });
+        auto f2 = thread_utils::async_task([this, &input] { desc_only.init(input.desc_only); });
         name_desc.init(input.name_desc);
+        f1.get();
+        f2.get();
     }
 
     NODISCARD bool operator==(const ParseTree &rhs) const

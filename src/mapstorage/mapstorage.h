@@ -39,7 +39,21 @@ private:
     NODISCARD bool virt_saveData(const MapLoadData &map) final;
 
 private:
-    NODISCARD static ExternalRawRoom loadRoom(QDataStream &stream, uint32_t version);
+    // The string fields are read serially but converted (validated/sanitized) later, in parallel.
+    struct NODISCARD LoadedRoomStrings final
+    {
+        QString area;
+        QString name;
+        QString description;
+        QString contents;
+        QString note;
+    };
+    NODISCARD static ExternalRawRoom loadRoom(QDataStream &stream,
+                                              uint32_t version,
+                                              LoadedRoomStrings &strings);
+    static void convertRoomStrings(ExternalRawRoom &room,
+                                   const LoadedRoomStrings &strings,
+                                   uint32_t version);
     static void loadExits(ExternalRawRoom &room, QDataStream &stream, uint32_t version);
     NODISCARD static RawInfomark loadMark(QDataStream &stream, uint32_t version);
     static void saveMark(const RawInfomark &mark, QDataStream &stream);

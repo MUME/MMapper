@@ -12,6 +12,7 @@
 #include <optional>
 #include <string_view>
 #include <unordered_set>
+#include <vector>
 
 #include <QString>
 #include <QtCore>
@@ -31,9 +32,19 @@ public:
     ~XmlMapStorage() final;
 
     static inline constexpr uint32_t LOAD_PROGRESS_MAX = 100;
+    // Room text is validated/sanitized after parsing, in parallel; this holds the raw text.
+    struct NODISCARD LoadedRoomStrings final
+    {
+        QString name;
+        std::optional<QString> area;
+        std::optional<QString> description;
+        std::optional<QString> contents;
+        std::optional<QString> note;
+    };
     struct NODISCARD Loading final
     {
         RawMapLoadData result;
+        std::vector<LoadedRoomStrings> roomStrings; // same order as result.rooms
         std::unordered_set<ExternalRoomId> loadedExternalRoomIds;
         std::unordered_set<ServerRoomId> loadedServerIds;
         uint64_t loadProgressDivisor = 1;
@@ -84,9 +95,8 @@ private:
     };
 
     template<concepts::IsEnum ENUM>
-    NODISCARD static ENUM loadEnum(QXmlStreamReader &stream);
-    NODISCARD static QString loadString(QXmlStreamReader &stream);
-    NODISCARD static QStringView loadStringView(QXmlStreamReader &stream);
+    NODISCARD static ENUM loadEnum(QXmlStreamReader &stream, const QStringView name);
+    NODISCARD static QStringView loadStringView(QXmlStreamReader &stream, const QStringView name);
 
     static void skipXmlElement(QXmlStreamReader &stream);
 

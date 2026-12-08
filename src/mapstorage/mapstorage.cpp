@@ -10,6 +10,7 @@
 #include "../global/Timer.h"
 #include "../global/io.h"
 #include "../global/progresscounter.h"
+#include "../global/thread_utils.h"
 #include "../map/enums.h"
 #include "abstractmapstorage.h"
 
@@ -242,23 +243,25 @@ MapStorage::MapStorage(const AbstractMapStorage::Data &data, QObject *parent)
     : AbstractMapStorage{data, parent}
 {}
 
-ExternalRawRoom MapStorage::loadRoom(QDataStream &stream, const uint32_t version)
+ExternalRawRoom MapStorage::loadRoom(QDataStream &stream,
+                                     const uint32_t version,
+                                     LoadedRoomStrings &strings)
 {
     // TODO: change schema to just store size and latin1 bytes for strings.
     LoadRoomHelper helper{stream};
     ExternalRawRoom room;
     room.status = RoomStatusEnum::Permanent;
     if (version >= schema::v25_05_0_area) {
-        room.setArea(mmqt::makeRoomArea(helper.read_string()));
+        strings.area = helper.read_string();
     }
-    room.setName(mmqt::makeRoomName(helper.read_string()));
-    room.setDescription(mmqt::makeRoomDesc(helper.read_string()));
-    room.setContents(mmqt::makeRoomContents(helper.read_string()));
+    strings.name = helper.read_string();
+    strings.description = helper.read_string();
+    strings.contents = helper.read_string();
     room.setId(ExternalRoomId{helper.read_u32()});
     if (version >= schema::v25_04_2_serverId) {
         room.setServerId(ServerRoomId{helper.read_u32()});
     }
-    room.setNote(mmqt::makeRoomNote(helper.read_string()));
+    strings.note = helper.read_string();
     bool addDeathLoadFlag = false;
     if (version >= schema::v25_04_3_deathFlag) {
         room.setTerrainType(toEnum<RoomTerrainEnum>(helper.read_u8()));
@@ -293,6 +296,19 @@ ExternalRawRoom MapStorage::loadRoom(QDataStream &stream, const uint32_t version
     room.setPosition(transformRoomOnLoad(version, helper.readCoord3d()));
     loadExits(room, stream, version);
     return room;
+}
+
+void MapStorage::convertRoomStrings(ExternalRawRoom &room,
+                                    const LoadedRoomStrings &strings,
+                                    const uint32_t version)
+{
+    if (version >= schema::v25_05_0_area) {
+        room.setArea(mmqt::makeRoomArea(strings.area));
+    }
+    room.setName(mmqt::makeRoomName(strings.name));
+    room.setDescription(mmqt::makeRoomDesc(strings.description));
+    room.setContents(mmqt::makeRoomContents(strings.contents));
+    room.setNote(mmqt::makeRoomNote(strings.note));
 }
 
 void MapStorage::loadExits(ExternalRawRoom &room, QDataStream &stream, const uint32_t version)
@@ -469,10 +485,25 @@ std::optional<RawMapLoadData> MapStorage::virt_loadData()
         progressCounter.setNewTask(ProgressMsg{"reading rooms"}, roomsCount);
         std::vector<ExternalRawRoom> loading_rooms;
         loading_rooms.reserve(roomsCount);
+        std::vector<LoadedRoomStrings> roomStrings(roomsCount);
         for (uint32_t i = 0; i < roomsCount; ++i) {
-            loading_rooms.emplace_back(loadRoom(stream, version));
+            loading_rooms.emplace_back(loadRoom(stream, version, roomStrings[i]));
             progressCounter.step();
         }
+
+        // Validating and sanitizing the strings is the expensive part, and it's independent
+        // for each room, so do it in parallel.
+        progressCounter.setNewTask(ProgressMsg{"sanitizing room text"}, roomsCount);
+        thread_utils::parallel_for_each(loading_rooms,
+                                        progressCounter,
+                                        [&loading_rooms, &roomStrings, version](
+                                            ExternalRawRoom &room) {
+                                            const auto idx = static_cast<size_t>(
+                                                &room - loading_rooms.data());
+                                            convertRoomStrings(room, roomStrings[idx], version);
+                                            roomStrings[idx] = {}; // release the raw text
+                                        });
+        roomStrings.clear();
 
         log(QString("Number of info items: %1").arg(marksCount));
 

@@ -16,6 +16,8 @@
 #include <utility>
 #include <vector>
 
+#include <QStringView>
+
 static constexpr const auto INFOMARK_SCALE = 100;
 
 #define XFOREACH_INFOMARK_PROPERTY(X) \
@@ -199,5 +201,6 @@ using InfomarkPtr = std::optional<InfomarkHandle>;
 
 NODISCARD extern InfomarkText makeInfomarkText(std::string text);
 namespace mmqt {
+NODISCARD extern InfomarkText makeInfomarkText(const QStringView text);
 NODISCARD extern InfomarkText makeInfomarkText(const QString &text);
-}
+} // namespace mmqt

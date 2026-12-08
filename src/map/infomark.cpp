@@ -262,6 +262,11 @@ InfomarkText makeInfomarkText(std::string text)
 }
 
 namespace mmqt {
+InfomarkText makeInfomarkText(const QStringView text)
+{
+    const QByteArray utf8 = text.toUtf8();
+    return ::makeInfomarkText(std::string(utf8.constData(), static_cast<size_t>(utf8.size())));
+}
 InfomarkText makeInfomarkText(const QString &text)
 {
     return ::makeInfomarkText(toStdStringUtf8(text));
