@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2019 The MMapper Authors
 
+#include "../clock/mumemoment.h"
 #include "../global/Badge.h"
 #include "../global/EnumIndexedArray.h"
 #include "../map/mmapper2room.h"
@@ -37,6 +38,12 @@ private:
     std::optional<MMTexArrayPosition> m_arrayPos;
     bool m_forbidUpdates = false;
     QString m_name;
+    int m_sourceWidth = 0;
+    int m_sourceHeight = 0;
+
+    // Decoded-image-only texture: owns no GL storage; used to measure and upload array layers.
+    struct NODISCARD ArraySourceTag final
+    {};
 
     struct NODISCARD SourceData final
     {
@@ -54,6 +61,11 @@ public:
     {
         return std::make_shared<MMTexture>(Badge<MMTexture>{}, name);
     }
+    NODISCARD static std::shared_ptr<MMTexture> allocArraySource(const QString &name,
+                                                                 const QString &fallbackName)
+    {
+        return std::make_shared<MMTexture>(Badge<MMTexture>{}, ArraySourceTag{}, name, fallbackName);
+    }
     NODISCARD static std::shared_ptr<MMTexture> alloc(std::vector<QImage> images,
                                                       bool forbidUpdates = false)
     {
@@ -70,6 +82,7 @@ public:
 public:
     MMTexture() = delete;
     MMTexture(Badge<MMTexture>, const QString &name);
+    MMTexture(Badge<MMTexture>, ArraySourceTag, const QString &name, const QString &fallbackName);
     MMTexture(Badge<MMTexture>, std::vector<QImage> images, bool forbidUpdates = false);
     MMTexture(Badge<MMTexture>,
               const QOpenGLTexture::Target target,
@@ -85,6 +98,16 @@ public:
 
 public:
     NODISCARD const QString &getName() const { return m_name; }
+    // Array sources have no GL storage and report their decoded size; everything else
+    // reports the GL texture's size (as before).
+    NODISCARD int width() const
+    {
+        return (m_sourceWidth > 0) ? m_sourceWidth : m_qt_texture.width();
+    }
+    NODISCARD int height() const
+    {
+        return (m_sourceHeight > 0) ? m_sourceHeight : m_qt_texture.height();
+    }
     NODISCARD const std::vector<QImage> &getImages() const
     {
         if (!m_sourceData) {
@@ -196,6 +219,9 @@ struct NODISCARD MapCanvasTextures final
     XFOREACH_MAPCANVAS_TEXTURES(X_DECL)
 #undef X_DECL
 
+    // Previous seasonal terrain array, kept only while crossfading to a new season.
+    SharedMMTexture prev_terrain_Array;
+
 private:
     template<typename Callback>
     static void apply_callback(SharedMMTexture &tex, Callback &&callback)
@@ -229,6 +255,16 @@ public:
 
     void destroyAll();
 };
+
+class OpenGL;
+
+// Replaces the contents of the terrain+road+trail array with the tiles for `season`.
+// Tiles that cannot be decoded fall back to the original tileset; tiles with unexpected
+// dimensions (e.g. from mods) are resized to the array's tile size.
+void reloadTerrainArray(OpenGL &opengl,
+                        const SharedMMTexture &target,
+                        MumeSeasonEnum season,
+                        bool wantTrilinear);
 
 namespace mctp {
 

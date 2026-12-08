@@ -72,6 +72,9 @@ set(mmapper_SRCS
     display/Connections.h
     display/Filenames.cpp
     display/Filenames.h
+    display/ResourceResolver.cpp
+    display/SeasonalTileset.cpp
+    display/SeasonalTileset.h
     display/IMapBatchesFinisher.cpp
     display/IMapBatchesFinisher.h
     display/InfomarkSelection.cpp

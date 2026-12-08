@@ -4,6 +4,7 @@
 
 #include "Connections.h"
 #include "MapCanvasData.h"
+#include "SeasonalTileset.h"
 
 #include <map>
 
@@ -13,7 +14,7 @@ using RoomTintArray = EnumIndexedArray<T, RoomTintEnum, NUM_ROOM_TINTS>;
 struct NODISCARD LayerMeshes final
 {
     UniqueMeshVector terrain;
-    UniqueMeshVector trails;
+    UniqueMeshVector roads; // road and trail tiles (a room has at most one)
     RoomTintArray<UniqueMesh> tints;
     UniqueMeshVector overlays;
     UniqueMeshVector doors;
@@ -29,7 +30,7 @@ struct NODISCARD LayerMeshes final
     DEFAULT_MOVES_DELETE_COPIES(LayerMeshes);
     ~LayerMeshes() = default;
 
-    void render(int thisLayer, int focusedLayer);
+    void render(int thisLayer, int focusedLayer, const SeasonCrossfade &crossfade = {});
     explicit operator bool() const { return isValid; }
 };
 
@@ -38,7 +39,7 @@ struct NODISCARD LayerMeshesIntermediate final
     using Fn = std::function<UniqueMesh(OpenGL &)>;
     using FnVec = std::vector<Fn>;
     FnVec terrain;
-    FnVec trails;
+    FnVec roads;
     RoomTintArray<Fn> tints;
     FnVec overlays;
     FnVec doors;

@@ -39,6 +39,8 @@ bool TexturedRenderable::virt_isEmpty() const
 
 void TexturedRenderable::virt_render(const GLRenderState &renderState)
 {
-    /* overrides the texture of the provided state */
-    m_mesh->render(renderState.withTexture0(m_texture));
+    /* overrides texture0 of the provided state while preserving any crossfade texture1 */
+    GLRenderState state = renderState;
+    state.uniforms.textures[0] = m_texture;
+    m_mesh->render(state);
 }

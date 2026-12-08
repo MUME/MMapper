@@ -129,6 +129,7 @@ void MapCanvas::hostCleanupGL()
 
     // note: m_batchedMeshes co-owns textures created by MapCanvasData,
     // and it also owns the lifetime of some OpenGL objects (e.g. VBOs).
+    m_seasonal.finishFade(m_textures);
     m_batches.resetExistingMeshesAndIgnorePendingRemesh();
     m_weather.cleanup();
     m_textures.destroyAll();
@@ -337,6 +338,8 @@ bool MapCanvas::hostInitializeGL()
 
     updateMultisampling();
 
+    m_seasonal.init(m_observer.getSeason());
+
     // REVISIT: should the font texture have the lowest ID?
     initTextures();
     auto &font = getGLFont();
@@ -385,6 +388,15 @@ bool MapCanvas::hostInitializeGL()
     setConfig().canvas.trilinearFiltering.registerChangeCallback(m_lifetime, [this]() {
         this->requestUpdateTextures();
     });
+
+    const auto requestSeasonReload = [this]() {
+        m_seasonal.requestUpdate();
+        m_frameManager.requestUpdate();
+    };
+    m_observer.sig2_seasonChanged.connect(m_lifetime, [requestSeasonReload](MumeSeasonEnum) {
+        requestSeasonReload();
+    });
+    setConfig().canvas.seasonalTileset.registerChangeCallback(m_lifetime, requestSeasonReload);
 
     const auto requestFontReload = [this]() {
         // Deferred like m_pendingRenderScale: needs the GL context.
@@ -638,6 +650,11 @@ void MapCanvas::applyPendingGLWork()
     if (std::exchange(m_pendingUpdateTextures, false)) {
         updateTextures();
     }
+    m_seasonal.update(getOpenGL(),
+                      m_textures,
+                      m_observer.getSeason(),
+                      m_frameManager.getElapsedTime(),
+                      getConfig().canvas.trilinearFiltering.get());
     if (std::exchange(m_pendingFontReload, false)) {
         auto &font = getGLFont();
         font.cleanup();
@@ -1142,36 +1159,41 @@ void MapCanvas::renderMapBatches()
 
     BatchedMeshes &batchedMeshes = batches.batchedMeshes;
 
-    const auto drawLayer =
-        [&batches, &batchedMeshes, wantExtraDetail, wantDoorNames](const int thisLayer,
-                                                                   const int currentLayer) {
-            const auto it_mesh = batchedMeshes.find(thisLayer);
-            if (it_mesh != batchedMeshes.end()) {
-                LayerMeshes &meshes = it_mesh->second;
+    const SeasonCrossfade crossfade = m_seasonal.crossfade(m_textures,
+                                                           m_frameManager.getElapsedTime());
+
+    const auto drawLayer = [&batches,
+                            &batchedMeshes,
+                            wantExtraDetail,
+                            wantDoorNames,
+                            &crossfade](const int thisLayer, const int currentLayer) {
+        const auto it_mesh = batchedMeshes.find(thisLayer);
+        if (it_mesh != batchedMeshes.end()) {
+            LayerMeshes &meshes = it_mesh->second;
+            meshes.render(thisLayer, currentLayer, crossfade);
+        }
+
+        if (wantExtraDetail) {
+            BatchedConnectionMeshes &connectionMeshes = batches.connectionMeshes;
+            const auto it_conn = connectionMeshes.find(thisLayer);
+            if (it_conn != connectionMeshes.end()) {
+                ConnectionMeshes &meshes = it_conn->second;
                 meshes.render(thisLayer, currentLayer);
             }
 
-            if (wantExtraDetail) {
-                BatchedConnectionMeshes &connectionMeshes = batches.connectionMeshes;
-                const auto it_conn = connectionMeshes.find(thisLayer);
-                if (it_conn != connectionMeshes.end()) {
-                    ConnectionMeshes &meshes = it_conn->second;
-                    meshes.render(thisLayer, currentLayer);
-                }
-
-                // NOTE: This can display room names in lower layers, but the text
-                // isn't currently drawn with an appropriate Z-offset, so it doesn't
-                // stay aligned to its actual layer when you switch view layers.
-                if (wantDoorNames && thisLayer == currentLayer) {
-                    BatchedRoomNames &roomNameBatches = batches.roomNameBatches;
-                    const auto it_name = roomNameBatches.find(thisLayer);
-                    if (it_name != roomNameBatches.end()) {
-                        auto &roomNameBatch = it_name->second;
-                        roomNameBatch.render(GLRenderState());
-                    }
+            // NOTE: This can display room names in lower layers, but the text
+            // isn't currently drawn with an appropriate Z-offset, so it doesn't
+            // stay aligned to its actual layer when you switch view layers.
+            if (wantDoorNames && thisLayer == currentLayer) {
+                BatchedRoomNames &roomNameBatches = batches.roomNameBatches;
+                const auto it_name = roomNameBatches.find(thisLayer);
+                if (it_name != roomNameBatches.end()) {
+                    auto &roomNameBatch = it_name->second;
+                    roomNameBatch.render(GLRenderState());
                 }
             }
-        };
+        }
+    };
 
     const auto fadeBackground = [&gl, &settings]() {
         auto bgColor = Color{settings.backgroundColor.getColor(), 0.5f};

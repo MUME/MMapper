@@ -4,6 +4,7 @@
 
 #include "AbstractParser-Commands.h"
 
+#include "../clock/mumemoment.h"
 #include "../global/CaseUtils.h"
 #include "../global/Consts.h"
 #include "../global/EnumIndexedArray.h"
@@ -134,6 +135,11 @@ constexpr auto yellow = getRawAnsi(AnsiColor16Enum::yellow);
 constexpr EnumIndexedArray<std::string_view, PromptFogEnum, NUM_PROMPT_FOG_TYPES> all_fog_names{
 #define X_CASE(_x) std::string_view{#_x},
     XFOREACH_PROMPT_FOG_ENUM(X_CASE)
+#undef X_CASE
+};
+constexpr EnumIndexedArray<std::string_view, MumeSeasonEnum, NUM_MUME_SEASONS> all_season_names{
+#define X_CASE(_x) std::string_view{#_x},
+    XFOREACH_MUME_SEASON_ENUM(X_CASE)
 #undef X_CASE
 };
 constexpr EnumIndexedArray<std::string_view, PromptWeatherEnum, NUM_PROMPT_WEATHER_TYPES>
@@ -686,6 +692,11 @@ void AbstractParser::parseSetCommand(StringView view)
         }
         aos << "    ... prefix [punct-char]" << AnsiOstream::endl;
         {
+            aos << "    ... season [";
+            concat_comma_and_or(aos, all_season_names, green, "or");
+            aos << "]" << AnsiOstream::endl;
+        }
+        {
             aos << "    ... weather [";
             concat_comma_and_or(aos, all_weather_names, green, "or");
             aos << "]" << AnsiOstream::endl;
@@ -740,6 +751,18 @@ void AbstractParser::parseSetCommand(StringView view)
             2, // "no" should match "no_fog"
             [this]() -> std::string_view { return to_string_view(m_gameObserver.getFog()); },
             [this](const PromptFogEnum e) { m_gameObserver.observeFog(e); });
+        return;
+    }
+
+    if (Abbrev{"season", 3}.matches(first)) {
+        trySetEnumValue(
+            *this,
+            view,
+            "season",
+            all_season_names,
+            3,
+            [this]() -> std::string_view { return to_string_view(m_gameObserver.getSeason()); },
+            [this](const MumeSeasonEnum e) { m_gameObserver.observeSeason(e); });
         return;
     }
 

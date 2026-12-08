@@ -34,6 +34,8 @@ MMTextureId allocateTextureId()
 }
 
 namespace { // anonymous
+constexpr const int MAX_ARRAY_TILE_SIZE = 1024;
+
 struct NODISCARD Measurements final
 {
     int max_input_w = 0;
@@ -47,10 +49,9 @@ struct NODISCARD Measurements final
     void add(const std::string_view groupName, const SharedMMTexture &pTex)
     {
         const MMTexture &tex = deref(pTex);
-        const QOpenGLTexture &qtex = deref(tex.get());
 
-        const int w = qtex.width();
-        const int h = qtex.height();
+        const int w = tex.width();
+        const int h = tex.height();
         const int s = std::max(w, h);
 
         max_input_w = std::max(max_input_w, w);
@@ -97,6 +98,12 @@ struct NODISCARD Measurements final
                 maxCount = count;
             }
         }
+        // Mods may supply oversized tiles; stay well within GL_MAX_TEXTURE_SIZE (>= 1024).
+        if (winner > MAX_ARRAY_TILE_SIZE) {
+            MMLOG_WARNING() << "[initTextures] Clamping texture array size from " << winner
+                            << " to " << MAX_ARRAY_TILE_SIZE;
+            return MAX_ARRAY_TILE_SIZE;
+        }
         return winner;
     }
 
@@ -128,6 +135,33 @@ struct NODISCARD Measurements final
     }
 };
 } // namespace
+
+MMTexture::MMTexture(Badge<MMTexture>,
+                     ArraySourceTag,
+                     const QString &name,
+                     const QString &fallbackName)
+    : m_qt_texture{QOpenGLTexture::Target2D}
+    , m_name{name}
+    , m_sourceData{std::make_unique<SourceData>()}
+{
+    QImage image{name};
+    if (image.isNull() && !fallbackName.isEmpty()) {
+        qWarning() << "failed to load" << name << "; falling back to" << fallbackName;
+        m_name = fallbackName;
+        image = QImage{fallbackName};
+    }
+    QImage converted;
+    if (!image.isNull()) {
+        converted = image.mirrored().convertToFormat(QImage::Format_RGBA8888);
+    } else {
+        qWarning() << "failed to load array source:" << m_name;
+        converted = QImage(1, 1, QImage::Format_RGBA8888);
+        converted.fill(Qt::transparent);
+    }
+    m_sourceWidth = converted.width();
+    m_sourceHeight = converted.height();
+    m_sourceData->m_images.emplace_back(std::move(converted));
+}
 
 MMTexture::MMTexture(Badge<MMTexture>, const QString &name)
     : m_qt_texture{QOpenGLTexture::Target2D}
@@ -214,6 +248,7 @@ void MapCanvasTextures::destroyAll()
         tex.reset();
     };
     for_each_array(reset_one_array);
+    prev_terrain_Array.reset();
 }
 
 NODISCARD static SharedMMTexture loadTexture(const QString &name)
@@ -254,6 +289,45 @@ static void loadPixmapArray(road_texture_array<Tag> &textures)
     }
 }
 
+// Terrain, road and trail tiles are the only seasonal textures.
+// Calls fn(path, originalPath) in array layer order: terrain, then roads, then trails, each in
+// index order. This must match combine(terrain, road, trail) in initTextures().
+template<typename Fn>
+static void forEachSeasonalTile(const MumeSeasonEnum season, Fn &&fn)
+{
+    for (size_t i = 0; i < texture_array<RoomTerrainEnum>::SIZE; ++i) {
+        fn(getSeasonalPixmapFilename(static_cast<RoomTerrainEnum>(i), season),
+           getSeasonalPixmapFilename(static_cast<RoomTerrainEnum>(i), MumeSeasonEnum::UNKNOWN));
+    }
+    for (size_t i = 0; i < NUM_ROAD_INDICES; ++i) {
+        const auto index = static_cast<RoadIndexMaskEnum>(i);
+        fn(getSeasonalPixmapFilename(TaggedRoadIndex<RoadTagEnum::ROAD>{index}, season),
+           getSeasonalPixmapFilename(TaggedRoadIndex<RoadTagEnum::ROAD>{index},
+                                     MumeSeasonEnum::UNKNOWN));
+    }
+    for (size_t i = 0; i < NUM_ROAD_INDICES; ++i) {
+        const auto index = static_cast<RoadIndexMaskEnum>(i);
+        fn(getSeasonalPixmapFilename(TaggedRoadIndex<RoadTagEnum::TRAIL>{index}, season),
+           getSeasonalPixmapFilename(TaggedRoadIndex<RoadTagEnum::TRAIL>{index},
+                                     MumeSeasonEnum::UNKNOWN));
+    }
+}
+
+static void loadSeasonalPixmapArrays(MapCanvasTextures &textures, const MumeSeasonEnum season)
+{
+    for (size_t i = 0; i < texture_array<RoomTerrainEnum>::SIZE; ++i) {
+        const auto x = static_cast<RoomTerrainEnum>(i);
+        textures.terrain[x] = loadTexture(getSeasonalPixmapFilename(x, season));
+    }
+    for (size_t i = 0; i < NUM_ROAD_INDICES; ++i) {
+        const auto index = static_cast<RoadIndexMaskEnum>(i);
+        const TaggedRoadIndex<RoadTagEnum::ROAD> road{index};
+        textures.road[road] = loadTexture(getSeasonalPixmapFilename(road, season));
+        const TaggedRoadIndex<RoadTagEnum::TRAIL> trail{index};
+        textures.trail[trail] = loadTexture(getSeasonalPixmapFilename(trail, season));
+    }
+}
+
 // Technically only the "minifying" filter can be trilinear.
 //
 // GL_NEAREST = 1 sample from level 0 (no mipmapping).
@@ -272,6 +346,9 @@ static void setTrilinear(const SharedMMTexture &mmtex, const bool trilinear)
     }
 
     if (QOpenGLTexture *const qtex = mmtex->get()) {
+        if (!qtex->isCreated() || !qtex->isStorageAllocated()) {
+            return; // e.g. the idle previous-season array
+        }
         qtex->setMinMagFilters(
             /* "minifying" filter */
             trilinear ? QOpenGLTexture::LinearMipMapLinear /* 8 samples */
@@ -452,11 +529,10 @@ void MapCanvas::initTextures()
     MapCanvasTextures &textures = this->m_textures;
     auto &opengl = this->getOpenGL();
 
-    loadPixmapArray(textures.terrain); // 128
-    loadPixmapArray(textures.road);    // 128
-    loadPixmapArray(textures.trail);   // 64
-    loadPixmapArray(textures.mob);     // 128
-    loadPixmapArray(textures.load);    // 128
+    // terrain, road and trail (64 or 128) are seasonal
+    loadSeasonalPixmapArrays(textures, m_seasonal.active());
+    loadPixmapArray(textures.mob);  // 128
+    loadPixmapArray(textures.load); // 128
 
     for (const ExitDirEnum dir : ALL_EXITS_NESW) {
         textures.dotted_wall[dir] = MMTexture::alloc(createDottedWallImages(dir));
@@ -617,9 +693,16 @@ void MapCanvas::initTextures()
         textures.load_Array = textures.mob_Array = textures.no_ride_Array
             = initGroup("load+mob+no_ride", textures.load, textures.mob, textures.no_ride);
 
-        textures.terrain_Array = textures.road_Array = initGroup("terrain+road",
-                                                                 textures.terrain,
-                                                                 textures.road);
+        // One array so a season change swaps all three and crossfades with a single blend.
+        textures.terrain_Array = textures.road_Array = textures.trail_Array
+            = initGroup("terrain+road+trail", textures.terrain, textures.road, textures.trail);
+        // Upload the tiles again through the shared seasonal path so a missing or corrupt tile
+        // falls back to the original tileset, and mod tiles of the wrong size are resized,
+        // the same way as when the season changes.
+        reloadTerrainArray(opengl,
+                           textures.terrain_Array,
+                           m_seasonal.active(),
+                           getConfig().canvas.trilinearFiltering.get());
 
         textures.white_pixel_Array = initGroup("white_pixel", textures.white_pixel);
 
@@ -694,6 +777,12 @@ void MapCanvas::initTextures()
     }
 
     {
+        // Empty transition slot (no GPU storage while idle) so a season change can swap the
+        // active and previous arrays under fixed texture ids.
+        textures.prev_terrain_Array
+            = MMTexture::alloc(QOpenGLTexture::Target2DArray, [](QOpenGLTexture &) {}, false);
+        std::ignore = assignId(textures.prev_terrain_Array);
+
         // calling updateTextures() here depends on current multisampling status being reset.
         updateTextures();
     }
@@ -751,6 +840,64 @@ MapCanvasTexturesProxy getProxy(const MapCanvasTextures &mct)
     return result;
 }
 } // namespace mctp
+
+void reloadTerrainArray(OpenGL &opengl,
+                        const SharedMMTexture &target,
+                        const MumeSeasonEnum season,
+                        const bool wantTrilinear)
+{
+    static constexpr const std::string_view GROUP = "terrain+road+trail";
+
+    std::vector<SharedMMTexture> sources;
+    forEachSeasonalTile(season, [&sources](const QString &path, const QString &fallback) {
+        sources.emplace_back(MMTexture::allocArraySource(path, fallback));
+    });
+
+    // Same size selection as initTextures(): the most common size wins, others are resized.
+    Measurements measurements;
+    for (const SharedMMTexture &src : sources) {
+        measurements.add(GROUP, src);
+    }
+    const int targetSize = measurements.getWinner();
+
+    QOpenGLTexture &tex = deref(deref(target).get());
+    const int numLayers = static_cast<int>(sources.size());
+    if (!tex.isStorageAllocated() || tex.width() != targetSize || tex.height() != targetSize
+        || tex.layers() != numLayers) {
+        if (tex.isCreated()) {
+            tex.destroy();
+        }
+        using Dir = QOpenGLTexture::CoordinateDirection;
+        tex.setWrapMode(Dir::DirectionS, QOpenGLTexture::WrapMode::MirroredRepeat);
+        tex.setWrapMode(Dir::DirectionT, QOpenGLTexture::WrapMode::MirroredRepeat);
+        tex.setAutoMipMapGenerationEnabled(false);
+        tex.create();
+        tex.setSize(targetSize, targetSize, 1);
+        tex.setLayers(numLayers);
+        tex.setMipLevels(tex.maximumMipLevels());
+        tex.setFormat(QOpenGLTexture::TextureFormat::RGBA8_UNorm);
+        tex.allocateStorage(QOpenGLTexture::PixelFormat::RGBA, QOpenGLTexture::PixelType::UInt8);
+    }
+
+    int pos = 0;
+    for (const SharedMMTexture &src : sources) {
+        QImage image = src->getImages().front();
+        if (image.width() != targetSize || image.height() != targetSize) {
+            MMLOG_WARNING() << "[reloadTerrainArray] Image '"
+                            << mmqt::toStdStringUtf8(src->getName()) << "' has dimensions "
+                            << image.width() << "x" << image.height() << ", but the array expects "
+                            << targetSize << "x" << targetSize << ". Resizing.";
+            image = image.scaled(targetSize,
+                                 targetSize,
+                                 Qt::IgnoreAspectRatio,
+                                 Qt::SmoothTransformation);
+        }
+        opengl.uploadArrayLayer(target, pos++, std::array{std::move(image)});
+    }
+
+    opengl.generateMipmaps(target);
+    ::setTrilinear(target, wantTrilinear);
+}
 
 void MapCanvas::updateTextures()
 {
