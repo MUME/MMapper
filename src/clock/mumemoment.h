@@ -5,7 +5,9 @@
 
 #include "../global/macros.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 #include <QString>
 
@@ -36,7 +38,24 @@ static constexpr const int MUME_MINUTES_PER_MOON_REVOLUTION = (MUME_MINUTES_PER_
                                                                  - MUME_MINUTES_PER_DAY);
 
 enum class NODISCARD MumeTimeEnum : uint8_t { UNKNOWN = 0, DAWN, DAY, DUSK, NIGHT };
-enum class NODISCARD MumeSeasonEnum : uint8_t { UNKNOWN = 0, WINTER, SPRING, SUMMER, AUTUMN };
+#define XFOREACH_MUME_SEASON_ENUM(X) \
+    X(UNKNOWN) \
+    X(WINTER) \
+    X(SPRING) \
+    X(SUMMER) \
+    X(AUTUMN)
+
+#define X_DECL(X) X,
+enum class NODISCARD MumeSeasonEnum : uint8_t { XFOREACH_MUME_SEASON_ENUM(X_DECL) };
+#undef X_DECL
+
+#define X_ADD(X) +1
+static constexpr const size_t NUM_MUME_SEASONS = (XFOREACH_MUME_SEASON_ENUM(X_ADD));
+#undef X_ADD
+static_assert(NUM_MUME_SEASONS == 5);
+static_assert(MumeSeasonEnum::UNKNOWN == MumeSeasonEnum{0});
+
+NODISCARD extern std::string_view to_string_view(MumeSeasonEnum val);
 
 enum class NODISCARD MumeMoonPhaseEnum : int8_t {
     UNKNOWN = -1,    // Illumination Levels

@@ -5,6 +5,7 @@
 #include "graphicspage.h"
 
 #include "../configuration/configuration.h"
+#include "../display/Filenames.h"
 #include "../global/utils.h"
 #include "../global/window_utils.h"
 #include "../opengl/OpenGLConfig.h"
@@ -131,6 +132,17 @@ GraphicsPage::GraphicsPage(QWidget *parent)
         graphicsSettingsChanged();
     });
 
+    connect(ui->seasonalTilesetComboBox,
+            &QComboBox::currentIndexChanged,
+            this,
+            [this](const int index) {
+                if (ui->seasonalTilesetComboBox->isEnabled() && index >= 0) {
+                    const int val = ui->seasonalTilesetComboBox->itemData(index).toInt();
+                    setConfig().canvas.seasonalTileset.set(static_cast<SeasonalTilesetEnum>(val));
+                    graphicsSettingsChanged();
+                }
+            });
+
     connect(m_advanced.get(),
             &AdvancedGraphicsGroupBox::sig_graphicsSettingsChanged,
             this,
@@ -193,6 +205,34 @@ void GraphicsPage::slot_loadConfig()
     ui->weatherAtmosphereSlider->setValue(settings.weatherAtmosphereIntensity.get());
     ui->weatherPrecipitationSlider->setValue(settings.weatherPrecipitationIntensity.get());
     ui->weatherTimeOfDaySlider->setValue(settings.weatherTimeOfDayIntensity.get());
+
+    {
+        auto &combo = deref(ui->seasonalTilesetComboBox);
+        combo.setEnabled(false);
+        combo.clear();
+        // The seasonal art ships in the images assets (or a user's resources directory);
+        // only offer it when it is actually present.
+        const bool seasonalAvailable = areSeasonalTilesetsAvailable();
+        if (seasonalAvailable) {
+            combo.addItem(tr("Auto (Follow MUME clock)"),
+                          static_cast<int>(SeasonalTilesetEnum::Auto));
+            combo.addItem(tr("Off (Original tileset)"), static_cast<int>(SeasonalTilesetEnum::Off));
+            combo.addItem(tr("Spring"), static_cast<int>(SeasonalTilesetEnum::Spring));
+            combo.addItem(tr("Summer"), static_cast<int>(SeasonalTilesetEnum::Summer));
+            combo.addItem(tr("Autumn"), static_cast<int>(SeasonalTilesetEnum::Autumn));
+            combo.addItem(tr("Winter"), static_cast<int>(SeasonalTilesetEnum::Winter));
+        } else {
+            combo.addItem(tr("Off (Original tileset)"), static_cast<int>(SeasonalTilesetEnum::Off));
+        }
+        const int current = static_cast<int>(settings.seasonalTileset.get());
+        const int idx = utils::clampNonNegative(combo.findData(QVariant(current), Qt::UserRole));
+        combo.setCurrentIndex(idx);
+        combo.setEnabled(seasonalAvailable);
+        combo.setToolTip(seasonalAvailable
+                             ? QString{}
+                             : tr("No seasonal tilesets are installed; only the original tileset "
+                                  "is available."));
+    }
 }
 
 void GraphicsPage::syncAntialiasingSamplesComboBox()

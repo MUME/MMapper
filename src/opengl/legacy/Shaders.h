@@ -97,10 +97,14 @@ private:
     void virt_setUniforms(const glm::mat4 &mvp, const GLRenderState::Uniforms &uniforms) final
     {
         assert(uniforms.textures[0] != INVALID_MM_TEXTURE_ID);
+        const bool hasPrev = (uniforms.textures[1] != INVALID_MM_TEXTURE_ID)
+                             && (uniforms.textureBlend < 1.0f);
 
         setColor("uColor", uniforms.color);
         setMatrix("uMVP", mvp);
         setTexture("uTexture", 0);
+        setTexture("uTexturePrev", hasPrev ? 1 : 0);
+        setFloat("uSeasonBlend", hasPrev ? uniforms.textureBlend : 1.0f);
     }
 };
 

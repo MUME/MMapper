@@ -491,3 +491,31 @@ set_target_properties(
         COMPILE_FLAGS "${WARNING_FLAGS}"
 )
 add_test(NAME TestClient COMMAND TestClient)
+
+# Filenames & Seasonal Tilesets
+qt_add_resources(filenames_test_QRC ../src/resources/mmapper2.qrc)
+set(TestFilenames_SRCS
+    TestFilenames.cpp
+    TestFilenames.h
+    ../src/display/ResourceResolver.cpp
+    ${filenames_test_QRC}
+)
+add_executable(TestFilenames ${TestFilenames_SRCS})
+add_dependencies(TestFilenames mm_test mm_global)
+target_link_libraries(TestFilenames mm_test mm_global Qt6::Gui Qt6::Test coverage_config)
+set_target_properties(
+    TestFilenames PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+    COMPILE_FLAGS "${WARNING_FLAGS}"
+)
+add_test(NAME TestFilenames COMMAND TestFilenames)
+if(TARGET images_assets)
+    # Validate the sideloaded seasonal tiles from the pinned images repository.
+    add_dependencies(TestFilenames images_assets)
+    set_tests_properties(
+        TestFilenames PROPERTIES
+        ENVIRONMENT "MMAPPER_TEST_ASSETS_DIR=${CMAKE_BINARY_DIR}/${ASSETS_NAME}"
+    )
+endif()

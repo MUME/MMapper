@@ -4,6 +4,7 @@
 
 #include "Filenames.h"
 
+#include "../clock/mumemoment.h"
 #include "../configuration/configuration.h"
 #include "../global/ConfigConsts-Computed.h"
 #include "../global/Consts.h"
@@ -217,6 +218,48 @@ QString getPixmapFilename(const TaggedRoad x)
 QString getPixmapFilename(const TaggedTrail x)
 {
     return getPixmapFilename("trail", x);
+}
+
+bool areSeasonalTilesetsAvailable()
+{
+    const QString assets = getAssetsPath();
+    const QString custom = getConfig().canvas.resourcesDirectory;
+    for (const char *const season : {"spring", "summer", "autumn", "winter"}) {
+        const QString subdir = QString("pixmaps/%1").arg(season);
+        if (QDir(assets + subdir).exists() || QDir(custom + "/" + subdir).exists()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+template<typename E>
+NODISCARD static QString getSeasonalPixmapFilename(const char *const prefix,
+                                                   const E x,
+                                                   const MumeSeasonEnum season)
+{
+    const char *const suffix = getFilenameSuffix(x);
+    if (prefix == nullptr || suffix == nullptr) {
+        throw NullPointerException();
+    }
+    return resolveResourceFilename("pixmaps",
+                                   QString::asprintf("%s-%s.png", prefix, suffix),
+                                   season,
+                                   getConfig().canvas.resourcesDirectory,
+                                   getAssetsPath());
+}
+
+QString getSeasonalPixmapFilename(const RoomTerrainEnum x, const MumeSeasonEnum season)
+{
+    return getSeasonalPixmapFilename("terrain", x, season);
+}
+QString getSeasonalPixmapFilename(const TaggedRoad x, const MumeSeasonEnum season)
+{
+    return getSeasonalPixmapFilename("road", x, season);
+}
+QString getSeasonalPixmapFilename(const TaggedTrail x, const MumeSeasonEnum season)
+{
+    return getSeasonalPixmapFilename("trail", x, season);
 }
 
 NODISCARD static QString getIconFilenameRaw(const QString &name)

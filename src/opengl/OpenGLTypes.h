@@ -249,6 +249,7 @@ struct NODISCARD GLRenderState final
         // glEnable(TEXTURE_2D), or glEnable(TEXTURE_3D)
         Textures textures;
         std::optional<float> pointSize;
+        float textureBlend = 1.0f;
     };
 
     Uniforms uniforms;
@@ -307,6 +308,15 @@ struct NODISCARD GLRenderState final
     {
         GLRenderState copy = *this;
         copy.uniforms.textures = Textures{new_texture, INVALID_MM_TEXTURE_ID};
+        return copy;
+    }
+
+    NODISCARD GLRenderState withTextureBlend(const MMTextureId prevTexture,
+                                             const float new_blend) const
+    {
+        GLRenderState copy = *this;
+        copy.uniforms.textures[1] = prevTexture;
+        copy.uniforms.textureBlend = new_blend;
         return copy;
     }
 

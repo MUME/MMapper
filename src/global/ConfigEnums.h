@@ -4,6 +4,8 @@
 
 #include "macros.h"
 
+#include <cstdint>
+
 enum class NODISCARD AutoLoggerEnum { KeepForever, DeleteDays, DeleteSize };
 enum class NODISCARD CharacterEncodingEnum { LATIN1 = 0, UTF8 = 1, ASCII = 2 };
 enum class NODISCARD EnvironmentEnum { Unknown, Env32Bit, Env64Bit };
@@ -13,5 +15,13 @@ enum class NODISCARD MapModeEnum { PLAY, MAP, OFFLINE };
 // port. The web build has only the built-in client.
 enum class NODISCARD GameClientEnum { ASK, BUILT_IN, EXTERNAL };
 enum class NODISCARD ThemeEnum { System, Dark, Light };
+enum class NODISCARD SeasonalTilesetEnum : uint8_t {
+    Auto = 0,
+    Off,
+    Spring,
+    Summer,
+    Autumn,
+    Winter
+};
 enum class NODISCARD PackageEnum { Source, Deb, Dmg, Nsis, AppImage, AppX, Flatpak, Snap, Wasm };
 enum class NODISCARD PlatformEnum { Unknown, Windows, Mac, Linux, Wasm };

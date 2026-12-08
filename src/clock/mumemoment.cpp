@@ -8,7 +8,20 @@
 #include "../global/logging.h"
 #include "mumeclock.h"
 
+#include <cstdlib>
 #include <iostream>
+
+std::string_view to_string_view(const MumeSeasonEnum val)
+{
+#define X_CASE(X) \
+    case MumeSeasonEnum::X: \
+        return #X;
+    switch (val) {
+        XFOREACH_MUME_SEASON_ENUM(X_CASE)
+    }
+    std::abort();
+#undef X_CASE
+}
 
 static void maybe_warn_if_not_clamped(
     const char *const name, bool &warned, const int val, const int lo, const int hi)

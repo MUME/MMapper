@@ -308,6 +308,7 @@ ConstString KEY_WEATHER_PRECIPITATION_INTENSITY = "weather.precipitationIntensit
 ConstString KEY_MAP_FONT_FAMILY = "Map font family";
 ConstString KEY_MAP_FONT_SIZE = "Map font point size";
 ConstString KEY_WEATHER_TIME_OF_DAY_INTENSITY = "weather.todIntensity";
+ConstString KEY_SEASONAL_TILESET = "canvas.seasonalTileset";
 ConstString KEY_WINDOW_GEOMETRY = "Window Geometry";
 ConstString KEY_WINDOW_STATE = "Window State";
 ConstString KEY_WINDOW_STATE_COMPACT = "Window State Compact";
@@ -482,6 +483,22 @@ NODISCARD static AutoLoggerEnum sanitizeAutoLoggerState(const int input)
 
     qWarning() << "invalid AutoLoggerEnum:" << input;
     return AutoLoggerEnum::DeleteDays;
+}
+
+NODISCARD static SeasonalTilesetEnum sanitizeSeasonalTileset(const int input)
+{
+    switch (input) {
+    case static_cast<int>(SeasonalTilesetEnum::Auto):
+    case static_cast<int>(SeasonalTilesetEnum::Off):
+    case static_cast<int>(SeasonalTilesetEnum::Spring):
+    case static_cast<int>(SeasonalTilesetEnum::Summer):
+    case static_cast<int>(SeasonalTilesetEnum::Autumn):
+    case static_cast<int>(SeasonalTilesetEnum::Winter):
+        return static_cast<SeasonalTilesetEnum>(input);
+    default:
+        qWarning() << "invalid SeasonalTilesetEnum:" << input;
+        return SeasonalTilesetEnum::Auto;
+    }
 }
 
 NODISCARD static uint16_t sanitizeUint16(const int input, const uint16_t defaultValue)
@@ -716,6 +733,8 @@ void Configuration::CanvasSettings::read(const QSettings &conf)
     weatherAtmosphereIntensity.set(conf.value(KEY_WEATHER_ATMOSPHERE_INTENSITY, 50).toInt());
     weatherPrecipitationIntensity.set(conf.value(KEY_WEATHER_PRECIPITATION_INTENSITY, 50).toInt());
     weatherTimeOfDayIntensity.set(conf.value(KEY_WEATHER_TIME_OF_DAY_INTENSITY, 50).toInt());
+    seasonalTileset.set(sanitizeSeasonalTileset(
+        conf.value(KEY_SEASONAL_TILESET, static_cast<int>(SeasonalTilesetEnum::Auto)).toInt()));
 
     weatherAtmosphereIntensity.clamp(0, 100);
     weatherPrecipitationIntensity.clamp(0, 100);
@@ -932,6 +951,7 @@ void Configuration::CanvasSettings::write(QSettings &conf) const
     conf.setValue(KEY_WEATHER_ATMOSPHERE_INTENSITY, weatherAtmosphereIntensity.get());
     conf.setValue(KEY_WEATHER_PRECIPITATION_INTENSITY, weatherPrecipitationIntensity.get());
     conf.setValue(KEY_WEATHER_TIME_OF_DAY_INTENSITY, weatherTimeOfDayIntensity.get());
+    conf.setValue(KEY_SEASONAL_TILESET, static_cast<int>(seasonalTileset.get()));
 }
 
 void Configuration::AccountSettings::write(QSettings &conf) const

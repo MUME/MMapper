@@ -19,6 +19,7 @@
 #include "MapCanvasConfig.h"
 #include "MapCanvasData.h"
 #include "MapCanvasRoomDrawer.h"
+#include "SeasonalTileset.h"
 #include "Textures.h"
 
 #include <array>
@@ -210,6 +211,8 @@ private:
     std::optional<float> m_pendingRenderScale;
     // font preference or logical DPI changed; applied like m_pendingRenderScale
     bool m_pendingFontReload = false;
+
+    SeasonalTileset m_seasonal;
 
     // Touch long-press -> context menu. A left press synthesized from touch
     // arms the timer; moving past the drag threshold or releasing disarms it

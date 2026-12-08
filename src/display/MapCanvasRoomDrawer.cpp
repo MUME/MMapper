@@ -148,7 +148,8 @@ struct LayerBatchData;
 struct NODISCARD TerrainAndTrail final
 {
     MMTexArrayPosition terrain;
-    MMTexArrayPosition trail;
+    // A road or a trail tile drawn over the terrain. A room has one or the other, never both.
+    MMTexArrayPosition roadOrTrail;
 };
 
 NODISCARD static TerrainAndTrail getRoomTerrainAndTrail(const mctp::MapCanvasTexturesProxy &textures,
@@ -158,11 +159,14 @@ NODISCARD static TerrainAndTrail getRoomTerrainAndTrail(const mctp::MapCanvasTex
     const RoadIndexMaskEnum roadIndex = getRoadIndex(room);
 
     TerrainAndTrail result;
-    result.terrain = (roomTerrainType == RoomTerrainEnum::ROAD) ? textures.road[roadIndex]
-                                                                : textures.terrain[roomTerrainType];
-
-    if (roadIndex != RoadIndexMaskEnum::NONE && roomTerrainType != RoomTerrainEnum::ROAD) {
-        result.trail = textures.trail[roadIndex];
+    if (roomTerrainType == RoomTerrainEnum::ROAD) {
+        result.terrain = textures.terrain[RoomTerrainEnum::FIELD];
+        result.roadOrTrail = textures.road[roadIndex];
+    } else {
+        result.terrain = textures.terrain[roomTerrainType];
+        if (roadIndex != RoadIndexMaskEnum::NONE) {
+            result.roadOrTrail = textures.trail[roadIndex];
+        }
     }
     return result;
 }
@@ -178,7 +182,7 @@ private:
 private:
     // Rooms
     virtual void virt_visitTerrainTexture(const RoomHandle &, const MMTexArrayPosition &) = 0;
-    virtual void virt_visitTrailTexture(const RoomHandle &, const MMTexArrayPosition &) = 0;
+    virtual void virt_visitRoadTexture(const RoomHandle &, const MMTexArrayPosition &) = 0;
     virtual void virt_visitOverlayTexture(const RoomHandle &, const MMTexArrayPosition &) = 0;
     virtual void virt_visitNamedColorTint(const RoomHandle &, RoomTintEnum) = 0;
 
@@ -198,9 +202,9 @@ public:
     {
         virt_visitTerrainTexture(room, tex);
     }
-    void visitTrailTexture(const RoomHandle &room, const MMTexArrayPosition &tex)
+    void visitRoadTexture(const RoomHandle &room, const MMTexArrayPosition &tex)
     {
-        virt_visitTrailTexture(room, tex);
+        virt_visitRoadTexture(room, tex);
     }
     void visitOverlayTexture(const RoomHandle &room, const MMTexArrayPosition &tex)
     {
@@ -249,8 +253,8 @@ static void visitRoom(const RoomHandle &room,
 
     callbacks.visitTerrainTexture(room, terrainAndTrail.terrain);
 
-    if (auto trail = terrainAndTrail.trail; trail.array != INVALID_MM_TEXTURE_ID) {
-        callbacks.visitTrailTexture(room, trail);
+    if (auto road = terrainAndTrail.roadOrTrail; road.array != INVALID_MM_TEXTURE_ID) {
+        callbacks.visitRoadTexture(room, road);
     }
 
     if (isDark) {
@@ -697,7 +701,7 @@ struct NODISCARD LayerBatchData final
     MMTexArrayPosition white_pixel;
 
     RoomTexVector roomTerrains;
-    RoomTexVector roomTrails;
+    RoomTexVector roomRoads;
     RoomTexVector roomOverlays = RoomTexVector::sortedRoomTexVector();
     // REVISIT: Consider storing up/down door lines in a separate batch,
     // so they can be rendered thicker.
@@ -729,7 +733,7 @@ struct NODISCARD LayerBatchData final
         DECL_TIMER(t2, "LayerBatchData::buildIntermediate");
         LayerMeshesIntermediate meshes;
         meshes.terrain = ::createSortedTexturedMeshes("terrain", roomTerrains);
-        meshes.trails = ::createSortedTexturedMeshes("trails", roomTrails);
+        meshes.roads = ::createSortedTexturedMeshes("roads", roomRoads);
         meshes.tints = ::createMeshFns("tints", roomTints, white_pixel);
         meshes.overlays = ::createSortedTexturedMeshes("overlays", roomOverlays);
         meshes.doors = ::createSortedColoredTexturedMeshes("doors", doors);
@@ -787,10 +791,10 @@ private:
         m_data.roomLayerBoostQuads.emplace_back(pos, NamedColorEnum::DEFAULT);
     }
 
-    void virt_visitTrailTexture(const RoomHandle &room, const MMTexArrayPosition &trail) final
+    void virt_visitRoadTexture(const RoomHandle &room, const MMTexArrayPosition &road) final
     {
-        if (trail.array != INVALID_MM_TEXTURE_ID) {
-            m_data.roomTrails.emplace_back(room.getPosition(), trail);
+        if (road.array != INVALID_MM_TEXTURE_ID) {
+            m_data.roomRoads.emplace_back(room.getPosition(), road);
         }
     }
 
@@ -989,7 +993,7 @@ LayerMeshes LayerMeshesIntermediate::getLayerMeshes(OpenGL &gl) const
     Resolver r{gl};
     LayerMeshes lm;
     lm.terrain = r.resolve(terrain);
-    lm.trails = r.resolve(trails);
+    lm.roads = r.resolve(roads);
     lm.tints = r.resolve(tints);
     lm.overlays = r.resolve(overlays);
     lm.doors = r.resolve(doors);
@@ -1004,7 +1008,9 @@ LayerMeshes LayerMeshesIntermediate::getLayerMeshes(OpenGL &gl) const
     return lm;
 }
 
-void LayerMeshes::render(const int thisLayer, const int focusedLayer)
+void LayerMeshes::render(const int thisLayer,
+                         const int focusedLayer,
+                         const SeasonCrossfade &crossfade)
 {
     // Disable texturing for this layer. We want to draw
     // all of the squares in white (using layer boost quads),
@@ -1034,11 +1040,12 @@ void LayerMeshes::render(const int thisLayer, const int focusedLayer)
             const auto layerWhite = Colors::white.withAlpha(0.20f);
             layerBoost.render(less_blended.withColor(layerWhite));
         } else {
-            terrain.render(less_blended.withColor(color));
+            terrain.render(crossfade.apply(less_blended.withColor(color)));
+            roads.render(crossfade.apply(equal_blended.withColor(color)));
         }
     }
 
-    // REVISIT: move trails to their own batch also colored by the tint?
+    // Roads and trails are tinted along with the terrain.
     for (const RoomTintEnum tint : ALL_ROOM_TINTS) {
         static_assert(NUM_ROOM_TINTS == 2);
         if (const UniqueMesh &mesh = tints[tint]) {
@@ -1047,7 +1054,7 @@ void LayerMeshes::render(const int thisLayer, const int focusedLayer)
     }
 
     if (!disableTextures) {
-        // streams go under everything else, including trails
+        // streams go over the terrain, roads and trails, but under everything else
         {
             const Color streamColor = XNamedColor{NamedColorEnum::STREAM}.getColor();
             const auto combined = Color::multiplyAsVec4(streamColor, color);
@@ -1055,7 +1062,6 @@ void LayerMeshes::render(const int thisLayer, const int focusedLayer)
             streamOuts.render(lequal_blended.withColor(combined));
         }
 
-        trails.render(equal_blended.withColor(color));
         overlays.render(equal_blended.withColor(color));
     }
 
