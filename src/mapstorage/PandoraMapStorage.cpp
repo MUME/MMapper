@@ -4,6 +4,7 @@
 
 #include "PandoraMapStorage.h"
 
+#include "../global/Timer.h"
 #include "../global/parserutils.h"
 #include "../map/DoorFlags.h"
 #include "../map/ExitDirection.h"
@@ -176,6 +177,7 @@ void PandoraMapStorage::loadExits(ExternalRawRoom &room,
 
 std::optional<RawMapLoadData> PandoraMapStorage::virt_loadData()
 {
+    DECL_TIMER(t, "PandoraMapStorage::virt_loadData");
     log("Loading data ...");
 
     RawMapLoadData result;

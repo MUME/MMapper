@@ -29,7 +29,7 @@ void parallel_for_each_tl_range(Container &&container,
     const auto numThreads = std::max<size_t>(1, std::thread::hardware_concurrency());
 #endif
     if (numThreads == 1) {
-        std::array<ThreadLocals, 1> thread_locals;
+        std::array<ThreadLocals, 1> thread_locals{};
         auto &tl = thread_locals.front();
         callback(tl, std::begin(container), std::end(container));
         merge_threadlocals(thread_locals);
@@ -100,6 +100,19 @@ void parallel_for_each_tl(Container &&container,
             }
         },
         std::forward<MergeThreadLocals>(merge_threadlocals));
+}
+
+// Runs the callable on another thread when threads are available; otherwise it's deferred and
+// runs when get() is called (Wasm builds don't have threads).
+template<typename Callback>
+NODISCARD auto async_task(Callback &&callback)
+{
+#ifdef Q_OS_WASM
+    constexpr auto policy = std::launch::deferred;
+#else
+    constexpr auto policy = std::launch::async;
+#endif
+    return std::async(policy, std::forward<Callback>(callback));
 }
 
 template<typename Container, typename Callback>

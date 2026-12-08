@@ -26,6 +26,8 @@ public:
     NODISCARD RawExit convertToInternal(const ExternalRawExit &input) const;
     NODISCARD RawRoom convertToInternal(const ExternalRawRoom &input) const;
     NODISCARD std::vector<RawRoom> convertToInternal(const std::vector<ExternalRawRoom> &input) const;
+    NODISCARD std::vector<RawRoom> convertToInternal(const std::vector<ExternalRawRoom> &input,
+                                                     ProgressCounter &pc) const;
 
 public:
     NODISCARD ExternalRoomId convertToExternal(RoomId id) const;

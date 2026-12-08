@@ -15,6 +15,7 @@
 #include "sanitizer.h"
 #include "utils.h"
 
+#include <future>
 #include <optional>
 #include <ostream>
 #include <sstream>
@@ -1170,18 +1171,19 @@ World World::init(ProgressCounter &counter,
 
     std::vector<RawRoom> rooms;
     {
-        counter.setNewTask(ProgressMsg{"computing remapping"}, 3);
+        counter.setNewTask(ProgressMsg{"computing remapping"}, 1);
         Remapping remapping = Remapping::computeFrom(ext_rooms);
         counter.step();
-        // REVISIT: defer the remapping to initRoom, or do it here?
-        rooms = remapping.convertToInternal(ext_rooms);
-        counter.step();
+        {
+            counter.setNewTask(ProgressMsg{"converting rooms"}, ext_rooms.size());
+            // REVISIT: defer the remapping to initRoom, or do it here?
+            rooms = remapping.convertToInternal(ext_rooms, counter);
+        }
         assert(rooms.size() == ext_rooms.size());
         {
             DECL_TIMER(t2, "setRemapAndAllocateRooms");
             w.setRemapAndAllocateRooms(std::move(remapping));
         }
-        counter.step();
     }
 
     {
@@ -1222,18 +1224,26 @@ World World::init(ProgressCounter &counter,
             counter.setNewTask(ProgressMsg{"preparing to insert room name/desc lookups"},
                                rooms.size());
 
+            // The three lookup tables are independent, so build them concurrently.
             const auto initializer = std::invoke([&rooms, &counter]() -> ParseTreeInitializer {
                 DECL_TIMER(t4, "insert-rooms-parsekey (prepare)");
                 ParseTreeInitializer tmp;
+                auto f1 = thread_utils::async_task([&rooms, &counter, &tmp]() {
+                    for (const auto &room : rooms) {
+                        tmp.name_only[room.getName()].insert(room.id);
+                        counter.step();
+                    }
+                });
+                auto f2 = thread_utils::async_task([&rooms, &tmp]() {
+                    for (const auto &room : rooms) {
+                        tmp.desc_only[room.getDescription()].insert(room.id);
+                    }
+                });
                 for (const auto &room : rooms) {
-                    const RoomName &name = room.getName();
-                    const RoomDesc &desc = room.getDescription();
-                    const NameDesc nameDesc{name, desc};
-                    tmp.name_only[name].insert(room.id);
-                    tmp.desc_only[desc].insert(room.id);
-                    tmp.name_desc[nameDesc].insert(room.id);
-                    counter.step();
+                    tmp.name_desc[NameDesc{room.getName(), room.getDescription()}].insert(room.id);
                 }
+                f1.get();
+                f2.get();
                 return tmp;
             });
 

@@ -7,14 +7,17 @@
 #include "../global/Timer.h"
 #include "../global/logging.h"
 #include "../global/progresscounter.h"
+#include "../global/thread_utils.h"
 #include "InvalidMapOperation.h"
 #include "Remapping.h"
 #include "World.h"
 
-#include <map>
+#include <algorithm>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 using char_consts::C_NEWLINE;
@@ -33,20 +36,27 @@ SanitizerChanges WorldBuilder::sanitize(ProgressCounter &counter,
     {
         size_t roomsChanged = 0;
         counter.increaseTotalStepsBy(input.size());
-        for (ExternalRawRoom &raw : input) {
-            auto copy = raw;
-            ::sanitize(raw);
-            if (copy != raw) {
-                ++roomsChanged;
-            }
-            counter.step();
-        }
+        thread_utils::parallel_for_each_tl<int>(
+            input,
+            counter,
+            [](int &tl, ExternalRawRoom &raw) {
+                auto copy = raw;
+                ::sanitize(raw);
+                if (copy != raw) {
+                    tl += 1;
+                }
+            },
+            [&roomsChanged](const auto &tls) {
+                for (const auto &tl : tls) {
+                    roomsChanged += static_cast<size_t>(tl);
+                }
+            });
 
         MMLOG() << "[sanitize] updated fields in " << roomsChanged << " room"
                 << ((roomsChanged == 1) ? "" : "s") << ".";
     }
 
-    struct NODISCARD LookupTable final : std::map<ExternalRoomId, uint32_t>
+    struct NODISCARD LookupTable final : std::unordered_map<ExternalRoomId, uint32_t>
     {
         NODISCARD bool contains(const ExternalRoomId id) const { return find(id) != end(); }
     };
@@ -263,24 +273,149 @@ SanitizerChanges WorldBuilder::sanitize(ProgressCounter &counter,
     {
         counter.setCurrentTask(ProgressMsg{"checking and repairing exits and flags"});
         counter.reset();
-        counter.increaseTotalStepsBy(input.size());
-        for (auto &r : input) {
-            for (const ExitDirEnum dir : ALL_EXITS7) {
-                checkAndRepairExits(r,
-                                    dir,
-                                    InOutEnum::Out,
-                                    connectionRepairStats.missingIn,
-                                    connectionRepairStats.removedOut);
-                checkAndRepairExits(r,
-                                    dir,
-                                    InOutEnum::In,
-                                    connectionRepairStats.missingOut,
-                                    connectionRepairStats.removedIn);
-                checkAndRepairFlags(r, dir);
-            }
-            counter.step();
+
+        // The serial algorithm visits rooms in order and, for each direction, repairs the
+        // connections and then the exit flags. Whether an exit's flags need repair depends on
+        // its outgoing set, so the flag check must see the connection repairs made before it.
+        //
+        // Phase 1 (parallel, read-only): figure out which connections need to be added or
+        // removed. Each planned addition is unique to its (room, direction, mode, id), and the
+        // planned changes never make each other unnecessary, so planning against the original
+        // state gives the same set of changes as the serial algorithm.
+        struct NODISCARD PlannedChange final
+        {
+            uint32_t srcIdx = 0;
+            ExitDirEnum dir = ExitDirEnum::NORTH; // direction of the exit being checked
+            InOutEnum mode = InOutEnum::In;       // which set of that exit is being checked
+            bool isAdd = false;
+            uint32_t otherIdx = 0; // isAdd: the room that gets the addition
+            ExternalRoomId id;     // isAdd: the id to add to the other room; else: the id to remove
+        };
+        struct NODISCARD Plan final
+        {
+            std::vector<PlannedChange> changes; // ordered by srcIdx, dir, mode
+            std::vector<uint32_t> flagsBad;     // rooms whose exits break an invariant now
+        };
+
+        Plan plan;
+        {
+            DECL_TIMER(t5, "plan-exit-repairs (parallel)");
+            counter.increaseTotalStepsBy(input.size());
+            const ExternalRawRoom *const base = input.data();
+            thread_utils::parallel_for_each_tl<Plan>(
+                std::as_const(input),
+                counter,
+                [&lookupTable, base](Plan &tl, const ExternalRawRoom &r) {
+                    const auto idx = static_cast<uint32_t>(&r - base);
+                    bool flagsBad = false;
+                    for (const ExitDirEnum dir : ALL_EXITS7) {
+                        const auto &exit = r.exits[dir];
+                        flagsBad = flagsBad || !satisfiesInvariants(exit);
+                        for (const InOutEnum mode : {InOutEnum::Out, InOutEnum::In}) {
+                            const auto rev = opposite(dir);
+                            const auto otherMode = opposite(mode);
+                            const auto &set = (mode == InOutEnum::In) ? exit.incoming
+                                                                      : exit.outgoing;
+                            for (const ExternalRoomId otherId : set) {
+                                const auto it = lookupTable.find(otherId);
+                                if (it == lookupTable.end()) {
+                                    tl.changes.push_back(
+                                        PlannedChange{idx, dir, mode, false, idx, otherId});
+                                    continue;
+                                }
+                                const ExternalRawRoom &other = base[it->second];
+                                const auto &otherEx = other.exits[rev];
+                                const auto &otherSet = (otherMode == InOutEnum::In)
+                                                           ? otherEx.incoming
+                                                           : otherEx.outgoing;
+                                if (!otherSet.contains(r.id)) {
+                                    tl.changes.push_back(
+                                        PlannedChange{idx, dir, mode, true, it->second, r.id});
+                                }
+                            }
+                        }
+                    }
+                    if (flagsBad) {
+                        tl.flagsBad.push_back(idx);
+                    }
+                },
+                [&plan](const auto &tls) {
+                    for (const auto &tl : tls) {
+                        plan.changes.insert(plan.changes.end(),
+                                            tl.changes.begin(),
+                                            tl.changes.end());
+                        plan.flagsBad.insert(plan.flagsBad.end(),
+                                             tl.flagsBad.begin(),
+                                             tl.flagsBad.end());
+                    }
+                });
         }
 
+        // Phase 2 (serial): replay the changes in the order the serial algorithm would have
+        // made them. A room's flags only need to be checked if they're already bad, or if
+        // its outgoing sets get changed by a connection repair.
+        {
+            DECL_TIMER(t5, "apply-exit-repairs");
+            std::vector<uint8_t> checkFlags(input.size(), uint8_t{0});
+            for (const uint32_t idx : plan.flagsBad) {
+                checkFlags[idx] = 1;
+            }
+            for (const auto &change : plan.changes) {
+                if (change.isAdd) {
+                    // The addition goes in the opposite set of the other room.
+                    if (opposite(change.mode) == InOutEnum::Out) {
+                        checkFlags[change.otherIdx] = 1;
+                    }
+                } else if (change.mode == InOutEnum::Out) {
+                    checkFlags[change.srcIdx] = 1;
+                }
+            }
+
+            size_t pos = 0;
+            const size_t numChanges = plan.changes.size();
+            for (uint32_t idx = 0; idx < input.size(); ++idx) {
+                const size_t first = pos;
+                while (pos < numChanges && plan.changes[pos].srcIdx == idx) {
+                    ++pos;
+                }
+                if (first == pos && checkFlags[idx] == 0) {
+                    continue;
+                }
+
+                size_t cur = first;
+                for (const ExitDirEnum dir : ALL_EXITS7) {
+                    for (; cur < pos && plan.changes[cur].dir == dir; ++cur) {
+                        const auto &change = plan.changes[cur];
+                        if (change.isAdd) {
+                            const auto rev = opposite(dir);
+                            getInOut(input[change.otherIdx].exits[rev], opposite(change.mode))
+                                .insert(change.id);
+                            // Adding to the other room's IN set means we checked OUT.
+                            if (change.mode == InOutEnum::Out) {
+                                ++connectionRepairStats.missingIn;
+                            } else {
+                                ++connectionRepairStats.missingOut;
+                            }
+                        } else {
+                            auto &set = getInOut(input[idx].exits[dir], change.mode);
+                            assert(set.contains(change.id));
+                            set.erase(change.id);
+                            if (change.mode == InOutEnum::Out) {
+                                ++connectionRepairStats.removedOut;
+                            } else {
+                                ++connectionRepairStats.removedIn;
+                            }
+                        }
+                    }
+                    if (checkFlags[idx] != 0) {
+                        checkAndRepairFlags(input[idx], dir);
+                    }
+                }
+                assert(cur == pos);
+            }
+        }
+
+        DECL_TIMER(t6, "check-unique-coords");
         if (!hasUniqueCoords()) {
             checkAndRepairCoords();
             if (!hasUniqueCoords()) {
