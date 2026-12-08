@@ -11,6 +11,9 @@
 
 #include <sstream>
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QSet>
 #include <QString>
 
 using namespace char_consts;
@@ -62,19 +65,44 @@ std::vector<GmcpMessage> makeCommChannelEnableMessages(const GmcpMessage &list)
     if (!optArray) {
         return result;
     }
+    QSet<QString> seen;
     for (const auto &entry : optArray.value()) {
         const auto optObj = entry.getObject();
         if (!optObj) {
             continue;
         }
         const auto optName = optObj->getString("name");
-        if (!optName || optName->isEmpty()) {
+        if (!optName || optName->isEmpty() || seen.contains(*optName)) {
             continue;
         }
+        seen.insert(*optName);
         const QString json = QString(C_DQUOTE) + escapeGmcpStringData(*optName) + C_DQUOTE;
         result.emplace_back(GmcpMessageTypeEnum::COMM_CHANNEL_ENABLE, GmcpJson{json});
     }
     return result;
+}
+
+std::optional<QString> getCommChannelName(const GmcpMessage &msg)
+{
+    if (msg.isCommChannelText()) {
+        if (const auto &optDoc = msg.getJsonDocument()) {
+            if (const auto optObj = optDoc->getObject()) {
+                return optObj->getString("channel");
+            }
+        }
+        return std::nullopt;
+    }
+
+    if (msg.isCommChannelEnable() && msg.getJson()) {
+        // The body is a bare JSON string, which QJsonDocument can't parse on its own.
+        const QString wrapped = QString(C_OPEN_BRACKET) + msg.getJson()->toQString()
+                                + C_CLOSE_BRACKET;
+        const QJsonDocument doc = QJsonDocument::fromJson(wrapped.toUtf8());
+        if (doc.isArray() && doc.array().size() == 1 && doc.array().first().isString()) {
+            return doc.array().first().toString();
+        }
+    }
+    return std::nullopt;
 }
 } // namespace GmcpUtils
 

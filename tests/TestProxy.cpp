@@ -126,6 +126,24 @@ void TestProxy::gmcpCommChannelTest()
         R"("text":"\u001b[3mBilbo\u001b[0m tells you 'no'"})");
     QVERIFY(text.isCommChannelText());
     QVERIFY(GmcpMessage::fromRawBytes(R"(Comm.Channel.Enable "tales")").isCommChannelEnable());
+
+    // a name listed twice is enabled once
+    const GmcpMessage twice = GmcpMessage::fromRawBytes(
+        R"(Comm.Channel.List [{"name":"tales"},{"name":"tells"},{"name":"tales"}])");
+    QCOMPARE(GmcpUtils::makeCommChannelEnableMessages(twice).size(), size_t{2});
+
+    // the channel of a message, used to forward only what the client enabled
+    using OptName = std::optional<QString>;
+    const auto channelOf = [](const char *const raw) {
+        return GmcpUtils::getCommChannelName(GmcpMessage::fromRawBytes(QByteArray{raw}));
+    };
+    QCOMPARE(GmcpUtils::getCommChannelName(text), OptName{"tells"});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable "tales")"), OptName{"tales"});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable "a\"b")"), OptName{"a\"b"});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable ["tales"])"), OptName{});
+    QCOMPARE(channelOf(R"(Comm.Channel.Enable)"), OptName{});
+    QCOMPARE(channelOf(R"(Comm.Channel.Text {"text":"no channel"})"), OptName{});
+    QCOMPARE(channelOf(R"(Comm.Channel.List [{"name":"tales"}])"), OptName{});
 }
 
 void TestProxy::telnetFilterTest()

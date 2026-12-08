@@ -11,6 +11,7 @@
 #include "../global/LineUtils.h"
 #include "../global/TextUtils.h"
 #include "../global/emojis.h"
+#include "GmcpUtils.h"
 #include "NewEnviron.h"
 
 #include <ostream>
@@ -140,9 +141,17 @@ void UserTelnet::onGmcpToUser(const GmcpMessage &msg)
     const std::size_t found = name.find_last_of(char_consts::C_PERIOD);
     try {
         const GmcpModule mod{name.substr(0, found)};
-        if (m_gmcp.modules.find(mod) != m_gmcp.modules.end()) {
-            sendGmcpMessage(msg);
+        if (m_gmcp.modules.find(mod) == m_gmcp.modules.end()) {
+            return;
         }
+        // MMapper enables every channel for itself; the client only gets the ones it enabled.
+        if (msg.isCommChannelText()) {
+            const auto optChannel = GmcpUtils::getCommChannelName(msg);
+            if (!optChannel || !m_commChannels.contains(*optChannel)) {
+                return;
+            }
+        }
+        sendGmcpMessage(msg);
 
     } catch (const std::exception &e) {
         qWarning() << "Message" << msg.toRawBytes() << "error because:" << e.what();
@@ -187,6 +196,11 @@ void UserTelnet::virt_receiveGmcpMessage(const GmcpMessage &msg)
                                  && msg.getJsonDocument()->getArray().has_value();
 
     if (!requiresRewrite) {
+        if (msg.isCommChannelEnable()) {
+            if (const auto optChannel = GmcpUtils::getCommChannelName(msg)) {
+                m_commChannels.insert(*optChannel);
+            }
+        }
         m_outputs.onRelayGmcpFromUserToMud(msg);
         return;
     }
@@ -320,4 +334,5 @@ void UserTelnet::resetGmcpModules()
     XFOREACH_GMCP_MODULE_TYPE(X_CASE)
 #undef X_CASE
     m_gmcp.modules.clear();
+    m_commChannels.clear();
 }
