@@ -10,6 +10,7 @@
 #include "audiopage.h"
 #include "autologpage.h"
 #include "clientpage.h"
+#include "communicationspanelpage.h"
 #include "generalpage.h"
 #include "graphicspage.h"
 #include "grouppage.h"
@@ -60,6 +61,7 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
     auto audioPage = new AudioPage(this);
     auto mumeProtocolPage = new MumeProtocolPage(this);
     auto pathmachinePage = new PathmachinePage(this);
+    auto communicationsPanelPage = new CommunicationsPanelPage(this);
 
     const auto makeSectionHeader = [](const QString &name,
                                       QWidget *const headerParent) -> QWidget * {
@@ -106,6 +108,8 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
     addPage(audioPage, tr("Audio"), ":/icons/audiocfg.png");
     addPage(mumeProtocolPage, tr("Mume Protocol"), ":/icons/mumeprotocolcfg.png");
     addPage(pathmachinePage, tr("Path Machine"), ":/icons/pathmachinecfg.png");
+    addPage(communicationsPanelPage, tr("Communications Panel"), ":/icons/terminal.png");
+    m_communicationsPanelPage = m_pages.last().container;
 
     connect(ui->backToTopBtn, &QPushButton::clicked, this, [this]() {
         if (!m_pages.isEmpty()) {
@@ -164,6 +168,10 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
             mumeProtocolPage,
             &MumeProtocolPage::slot_loadConfig);
     connect(this, &ConfigDialog::sig_loadConfig, pathmachinePage, &PathmachinePage::slot_loadConfig);
+    connect(this,
+            &ConfigDialog::sig_loadConfig,
+            communicationsPanelPage,
+            &CommunicationsPanelPage::slot_loadConfig);
     connect(graphicsPage,
             &GraphicsPage::sig_graphicsSettingsChanged,
             this,
@@ -202,6 +210,13 @@ void ConfigDialog::setCompactLayout(const bool compact)
     const auto gesture = compact ? QScroller::LeftMouseButtonGesture : QScroller::TouchGesture;
     QScroller::grabGesture(ui->pagesScrollArea->viewport(), gesture);
     QScroller::grabGesture(ui->contentsWidget->viewport(), gesture);
+}
+
+void ConfigDialog::showCommunicationsPanelPage()
+{
+    if (m_communicationsPanelPage != nullptr) {
+        scrollToWidget(m_communicationsPanelPage);
+    }
 }
 
 void ConfigDialog::scrollToWidget(QWidget *target, bool focus)

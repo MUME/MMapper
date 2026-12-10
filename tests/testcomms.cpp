@@ -3,10 +3,25 @@
 
 #include "testcomms.h"
 
+#include "../src/comms/CommLogFilterModel.h"
+#include "../src/comms/CommLogFormat.h"
+#include "../src/comms/CommLogModel.h"
+#include "../src/comms/CommLogView.h"
 #include "../src/comms/CommTracker.h"
+#include "../src/configuration/configuration.h"
+#include "../src/global/tests.h"
 #include "../src/observer/gameobserver.h"
+#include "../src/preferences/communicationspanelpage.h"
 #include "../src/proxy/GmcpMessage.h"
 
+#include <QCheckBox>
+#include <QComboBox>
+#include <QMenu>
+#include <QScopeGuard>
+#include <QTableWidget>
+#include <QTextDocument>
+#include <QTextEdit>
+#include <QToolButton>
 #include <QtTest/QtTest>
 
 namespace { // anonymous
@@ -227,6 +242,467 @@ void TestComms::testCommTrackerQuotedWords()
     QCOMPARE(capture.messages[5].words, QString{"\x1b[3m\x1b[0mno"});
     QCOMPARE(capture.messages[7].words, QString{"Bilbo waves."});
     QCOMPARE(capture.messages[8].words, QString{"it's 'quoted'"});
+}
+
+void TestComms::testLogModel()
+{
+    const QDateTime before = QDateTime::currentDateTime();
+    GameObserver observer;
+    CommTracker tracker{observer, nullptr};
+    CommLogModel model;
+    QObject::connect(&tracker,
+                     &CommTracker::sig_receivedMessage,
+                     &model,
+                     &CommLogModel::slot_addMessage);
+
+    // the log starts empty: the panel is only about channels
+    QCOMPARE(model.rowCount(), 0);
+
+    for (const char *const raw : commTexts) {
+        sendGmcp(observer, raw);
+    }
+    const int rows = static_cast<int>(std::size(commTexts));
+    QCOMPARE(model.rowCount(), rows);
+    const QDateTime after = QDateTime::currentDateTime();
+
+    // every entry is stamped with the time it was added
+    for (int row = 0; row < rows; ++row) {
+        const QDateTime time = model.index(row).data(CommLogModel::TimeRole).toDateTime();
+        QVERIFY(before <= time && time <= after);
+    }
+
+    // a sent whisper
+    const QModelIndex whisper = model.index(2);
+    QCOMPARE(whisper.data(CommLogModel::ChannelRole).toString(), QString{"whispers"});
+    QCOMPARE(whisper.data(CommLogModel::TalkerRole).toString(), QString{"you"});
+    QCOMPARE(whisper.data(CommLogModel::DestinationRole).toString(), QString{"a village guard"});
+    QVERIFY(whisper.data(CommLogModel::FromYouRole).toBool());
+    QCOMPARE(whisper.data(CommLogModel::WordsRole).toString(), QString{"hi"});
+
+    // a received tell: DisplayRole keeps MUME's full text, WordsRole has the words
+    const QModelIndex tell = model.index(5);
+    QCOMPARE(tell.data(Qt::DisplayRole).toString(),
+             QString{"\x1b[3mFredegar\x1b[0m tells you 'no'"});
+    QCOMPARE(tell.data(CommLogModel::WordsRole).toString(), QString{"\x1b[3m\x1b[0mno"});
+    QCOMPARE(tell.data(CommLogModel::TalkerTypeRole).toInt(),
+             static_cast<int>(CommTalkerTypeEnum::PLAYER));
+    QVERIFY(!tell.data(CommLogModel::FromYouRole).toBool());
+    QVERIFY(!tell.data(CommLogModel::DestinationRole).isValid());
+    QVERIFY(!model.index(rows).data().isValid());
+
+    // the oldest lines go beyond the cap
+    for (int i = 0; i < CommLogModel::MAX_LINES; ++i) {
+        sendGmcp(observer, commTexts[0]);
+    }
+    QCOMPARE(model.rowCount(), CommLogModel::MAX_LINES);
+    QCOMPARE(model.getEntry(0).message.channel, QString{"says"});
+
+    model.clear();
+    QCOMPARE(model.rowCount(), 0);
+}
+
+namespace { // anonymous
+
+NODISCARD CommMessage makeMessage(const char *const channel,
+                                  const char *const talker,
+                                  const CommTalkerTypeEnum type = CommTalkerTypeEnum::NONE)
+{
+    CommMessage message;
+    message.channel = channel;
+    message.talker = talker;
+    message.talkerType = type;
+    message.text = message.words = "x";
+    return message;
+}
+
+NODISCARD std::vector<int> sourceRows(const CommLogFilterModel &filter)
+{
+    std::vector<int> rows;
+    for (int i = 0; i < filter.rowCount(); ++i) {
+        rows.push_back(filter.mapToSource(filter.index(i, 0)).row());
+    }
+    return rows;
+}
+
+} // namespace
+
+void TestComms::testLogFilterModel()
+{
+    CommLogModel model;
+    // rows: 0 tell from Bilbo, 1 your tell, 2 a yell, 3 a say
+    model.slot_addMessage(makeMessage("tells", "Bilbo"));
+    model.slot_addMessage(makeMessage("tells", "you"));
+    model.slot_addMessage(makeMessage("yells", "Bilbo"));
+    model.slot_addMessage(makeMessage("says", "you"));
+    QCOMPARE(model.rowCount(), 4);
+
+    // a new filter is an "All" tab without channels
+    CommLogFilterModel all;
+    all.setSourceModel(&model);
+    QVERIFY(all.isAllTab());
+    QCOMPARE(sourceRows(all), (std::vector<int>{}));
+
+    all.showAll({"tells", "says"});
+    QCOMPARE(sourceRows(all), (std::vector<int>{0, 1, 3}));
+
+    all.setShowOwnMessages(false);
+    QCOMPARE(sourceRows(all), (std::vector<int>{0}));
+
+    // a channel tab shows only its channel
+    CommLogFilterModel tells;
+    tells.setSourceModel(&model);
+    tells.showChannel("tells");
+    QVERIFY(!tells.isAllTab());
+    QCOMPARE(sourceRows(tells), (std::vector<int>{0, 1}));
+    tells.setShowOwnMessages(false);
+    QCOMPARE(sourceRows(tells), (std::vector<int>{0}));
+
+    // new rows are filtered as they arrive
+    model.slot_addMessage(makeMessage("tells", "Bilbo"));
+    model.slot_addMessage(makeMessage("tales", "Bilbo"));
+    QCOMPARE(sourceRows(tells), (std::vector<int>{0, 4}));
+    QCOMPARE(sourceRows(all), (std::vector<int>{0, 4}));
+
+    model.clear();
+    QCOMPARE(tells.rowCount(), 0);
+    QCOMPARE(all.rowCount(), 0);
+}
+
+void TestComms::testLogFormat()
+{
+    GameObserver observer;
+    CommTracker tracker{observer, nullptr};
+    CommCapture capture{tracker};
+    for (const char *const raw : commTexts) {
+        sendGmcp(observer, raw);
+    }
+    sendGmcp(observer,
+             R"(Comm.Channel.Text {"channel":"emotes","talker":"Bilbo","text":"Bilbo waves."})");
+    sendGmcp(
+        observer,
+        R"(Comm.Channel.Text {"channel":"tales","talker":"Bilbo","talker-type":"enemy","text":"Bilbo narrates 'hi\r\nthere'"})");
+
+    const auto line = [&capture](const size_t i, const QString &label = {}) {
+        return CommLogFormat::formatMessage(capture.messages.at(i), label);
+    };
+    const QString reset = "\x1b[0m";
+
+    // your own messages
+    QCOMPARE(line(0), "[You]: test" + reset);
+    QCOMPARE(line(2), "[You -> a village guard]: hi" + reset);
+    // received: the talker in its colour, then the words
+    QCOMPARE(line(5), "[\x1b[1mFredegar\x1b[0m]: \x1b[3m\x1b[0mno" + reset);
+    QVERIFY(line(6).startsWith("[The steward]: \x1b[3m\x1b[0mIt will cost you \x1b[32m21"));
+    // emotes stay as MUME wrote them
+    QCOMPARE(line(7), "Bilbo waves." + reset);
+    // one line per message; the "All" tab puts the channel in front
+    QCOMPARE(line(8, "narrate"), "[narrate] [\x1b[33mBilbo\x1b[0m]: hi  there" + reset);
+
+    QVERIFY(CommLogFormat::getTalkerColor(CommTalkerTypeEnum::NPC).isEmpty());
+    QCOMPARE(CommLogFormat::getTalkerColor(CommTalkerTypeEnum::ALLY), QString{"\x1b[32m"});
+}
+
+void TestComms::testLogView()
+{
+    GameObserver observer;
+    CommTracker tracker{observer, nullptr};
+    CommLogModel model;
+    QObject::connect(&tracker,
+                     &CommTracker::sig_receivedMessage,
+                     &model,
+                     &CommLogModel::slot_addMessage);
+
+    CommLogView all{model, QFont{}, mmqt::AnsiHtmlDefaults{}, nullptr};
+    CommLogView tells{model, QFont{}, mmqt::AnsiHtmlDefaults{}, nullptr};
+    tells.showChannel("tells");
+
+    const auto lines = [](CommLogView &view) {
+        QString text = view.getTextEdit().toPlainText();
+        if (text.endsWith('\n')) {
+            text.chop(1);
+        }
+        return text.isEmpty() ? QStringList{} : text.split('\n');
+    };
+    // one document block per shown row, plus the empty one after the last newline
+    const auto inStep = [](CommLogView &view) {
+        return view.getTextEdit().document()->blockCount() == view.getFilter().rowCount() + 1;
+    };
+
+    QCOMPARE(lines(all), QStringList{});
+    QCOMPARE(lines(tells), QStringList{});
+
+    QSignalSpy tellsNew{&tells, &CommLogView::sig_newMessages};
+    QSignalSpy allNew{&all, &CommLogView::sig_newMessages};
+    sendGmcp(observer, commTexts[5]); // Fredegar tells you 'no'
+    sendGmcp(observer, commTexts[0]); // you say 'test'
+
+    // only messages from others count as new, not your own
+    QCOMPARE(tellsNew.count(), 1);
+    QCOMPARE(tellsNew.front().front().toStringList(), QStringList{"tells"});
+    QCOMPARE(allNew.count(), 0); // "All" shows no channels yet
+
+    // ANSI codes are rendered, not shown
+    QCOMPARE(lines(tells), QStringList{"[Fredegar]: no"});
+    QCOMPARE(lines(all), QStringList{});
+
+    all.showAll({"tells", "says"}, {{"tells", "tell"}, {"says", "say"}});
+    QCOMPARE(lines(all), (QStringList{"[tell] [Fredegar]: no", "[say] [You]: test"}));
+    QCOMPARE(allNew.count(), 0); // showing more channels is not news
+
+    // an empty label shows no tag
+    all.showAll({"tells", "says"}, {{"tells", ""}, {"says", ""}});
+    QCOMPARE(lines(all), (QStringList{"[Fredegar]: no", "[You]: test"}));
+    all.showAll({"tells", "says"}, {{"tells", "tell"}, {"says", "say"}});
+
+    // asking again for the same is no reason to redraw a long log
+    QSignalSpy redrawn{all.getTextEdit().document(), &QTextDocument::contentsChanged};
+    all.showAll({"tells", "says"}, {{"tells", "tell"}, {"says", "say"}});
+    tells.showChannel("tells");
+    QSignalSpy tellsRedrawn{tells.getTextEdit().document(), &QTextDocument::contentsChanged};
+    tells.showChannel("tells");
+    QCOMPARE(redrawn.count(), 0);
+    QCOMPARE(tellsRedrawn.count(), 0);
+
+    // the line cap removes rows from the top of every view
+    for (int i = 0; i < CommLogModel::MAX_LINES; ++i) {
+        sendGmcp(observer, commTexts[5]);
+    }
+    QCOMPARE(model.rowCount(), CommLogModel::MAX_LINES);
+    QCOMPARE(tells.getFilter().rowCount(), CommLogModel::MAX_LINES);
+    QCOMPARE(all.getFilter().rowCount(), CommLogModel::MAX_LINES);
+    QVERIFY(inStep(tells));
+    QVERIFY(inStep(all));
+    QCOMPARE(lines(all).front(), QString{"[tell] [Fredegar]: no"});
+
+    model.clear();
+    QCOMPARE(lines(tells), QStringList{});
+    QCOMPARE(lines(all), QStringList{});
+    QVERIFY(inStep(tells));
+    QVERIFY(inStep(all));
+}
+
+// Only the in-memory settings are changed, never saved; the guard reads the saved ones back.
+NODISCARD static auto changeSettingsForTest()
+{
+    setEnteredMain();
+    return qScopeGuard([]() { setConfig().read(); });
+}
+
+void TestComms::testChannelSettings()
+{
+    const auto restore = changeSettingsForTest();
+    auto &settings = setConfig().communicationsPanel;
+    int notified = 0;
+    ChangeMonitor::Lifetime lifetime;
+    settings.registerChangeCallback(lifetime, [&notified]() { ++notified; });
+
+    // channels keep MUME's order; a channel without a command or caption shows its name
+    QCOMPARE(settings.getChannelLabel("test-unknown"), QString{"test-unknown"});
+    settings.setChannelNames(ChannelNameEnum::COMMAND);
+    notified = 0;
+    const auto before = settings.getKnownChannels().size();
+    settings.rememberChannels({{"test-tales", "narrate", "Tales"}, {"test-tells", "tell", "Tells"}});
+    QCOMPARE(notified, 1);
+    QCOMPARE(settings.getKnownChannels().mid(before), (QStringList{"test-tales", "test-tells"}));
+    QCOMPARE(settings.getChannelLabel("test-tells"), QString{"tell"});
+
+    // the same list again changes nothing; a new command or channel does,
+    // and a message's channel (no command, no caption) keeps what is known
+    settings.rememberChannels({{"test-tales", "narrate", "Tales"}, {"test-tells", "tell", "Tells"}});
+    QCOMPARE(notified, 1);
+    settings.rememberChannels({{"test-tells", "", ""}, {"test-socials", "smile", "Socials"}});
+    QCOMPARE(notified, 2);
+    QCOMPARE(settings.getChannelLabel("test-tells"), QString{"tell"});
+    QCOMPARE(settings.getKnownChannels().mid(before),
+             (QStringList{"test-tales", "test-tells", "test-socials"}));
+
+    // tab names: MUME's command or its caption, falling back to the other one
+    settings.rememberChannels({{"test-nocommand", "", "No command"}});
+    QCOMPARE(settings.getChannelLabel("test-nocommand"), QString{"No command"});
+    settings.setChannelNames(ChannelNameEnum::CAPTION);
+    QCOMPARE(settings.getChannelLabel("test-tales"), QString{"Tales"});
+    settings.setChannelNames(ChannelNameEnum::COMMAND);
+    notified = 0;
+
+    // the player's name wins; empty or the default name removes it
+    settings.setChannelLabel("test-socials", " socials ");
+    QCOMPARE(notified, 1);
+    QCOMPARE(settings.getChannelLabel("test-socials"), QString{"socials"});
+    QCOMPARE(settings.getDefaultChannelLabel("test-socials"), QString{"smile"});
+    settings.setChannelNames(ChannelNameEnum::CAPTION);
+    QCOMPARE(settings.getChannelLabel("test-socials"), QString{"socials"});
+    settings.setChannelLabel("test-socials", "Socials");
+    QVERIFY(!settings.isChannelRenamed("test-socials"));
+    settings.setChannelNames(ChannelNameEnum::COMMAND);
+    settings.setChannelLabel("test-socials", "socials");
+    QVERIFY(settings.isChannelRenamed("test-socials"));
+    settings.setChannelLabel("test-socials", "");
+    QVERIFY(!settings.isChannelRenamed("test-socials"));
+    QCOMPARE(settings.getChannelLabel("test-socials"), QString{"smile"});
+
+    // a channel gets its tab once it has had a message
+    QVERIFY(!settings.isChannelHeard("test-tells"));
+    notified = 0;
+    settings.setChannelHeard("test-tells");
+    settings.setChannelHeard("test-tells");
+    QCOMPARE(notified, 1);
+    QVERIFY(settings.isChannelHeard("test-tells"));
+}
+
+void TestComms::testCommunicationsPanelPage()
+{
+    const auto restore = changeSettingsForTest();
+    auto &settings = setConfig().communicationsPanel;
+    settings.setChannelNames(ChannelNameEnum::COMMAND);
+    settings.rememberChannels({{"test-tales", "narrate", "Tales"}, {"test-tells", "tell", "Tells"}});
+    settings.setChannelTabShown("test-tells", false);
+    settings.setChannelShownInAll("test-tales", true);
+    settings.setShowOwnChannelMessages(true);
+
+    CommunicationsPanelPage page{nullptr};
+    page.slot_loadConfig();
+    QTableWidget &table = page.getChannelTable();
+    const int tales = static_cast<int>(settings.getKnownChannels().indexOf("test-tales"));
+    const int tells = static_cast<int>(settings.getKnownChannels().indexOf("test-tells"));
+    QCOMPARE(table.rowCount(), static_cast<int>(settings.getKnownChannels().size()));
+    QCOMPARE(table.item(tales, CommunicationsPanelPage::Channel)->text(), QString{"narrate"});
+    QCOMPARE(table.item(tells, CommunicationsPanelPage::ShowTab)->checkState(), Qt::Unchecked);
+    QCOMPARE(table.item(tales, CommunicationsPanelPage::ShowTab)->checkState(), Qt::Checked);
+    QCOMPARE(table.item(tales, CommunicationsPanelPage::ShowInAll)->checkState(), Qt::Checked);
+
+    // ticking a box changes the setting right away
+    table.item(tells, CommunicationsPanelPage::ShowTab)->setCheckState(Qt::Checked);
+    QVERIFY(settings.isChannelTabShown("test-tells"));
+    table.item(tales, CommunicationsPanelPage::ShowInAll)->setCheckState(Qt::Unchecked);
+    QVERIFY(!settings.isChannelShownInAll("test-tales"));
+    page.getShowOwnMessagesCheckBox().setChecked(false);
+    QVERIFY(!settings.getShowOwnChannelMessages());
+    settings.setCountUnreadMessages(true);
+    page.slot_loadConfig();
+    QVERIFY(page.getCountUnreadCheckBox().isChecked());
+    page.getCountUnreadCheckBox().setChecked(false);
+    QVERIFY(!settings.getCountUnreadMessages());
+
+    // channel tags in "All"
+    settings.setChannelTag(ChannelTagEnum::FULL);
+    page.slot_loadConfig();
+    QComboBox &tags = page.getChannelTagComboBox();
+    QCOMPARE(tags.currentData().toInt(), static_cast<int>(ChannelTagEnum::FULL));
+    tags.setCurrentIndex(tags.findData(static_cast<int>(ChannelTagEnum::SHORT)));
+    QVERIFY(settings.getChannelTag() == ChannelTagEnum::SHORT);
+
+    // renaming a channel, and back to the default with an empty name
+    QTableWidgetItem &talesName = deref(table.item(tales, CommunicationsPanelPage::Channel));
+    talesName.setText("stories");
+    QCOMPARE(settings.getChannelLabel("test-tales"), QString{"stories"});
+    talesName.setText("");
+    QCOMPARE(settings.getChannelLabel("test-tales"), QString{"narrate"});
+    QCOMPARE(talesName.text(), QString{"narrate"});
+
+    // tab names: the table follows
+    QComboBox &names = page.getChannelNamesComboBox();
+    names.setCurrentIndex(names.findData(static_cast<int>(ChannelNameEnum::CAPTION)));
+    QVERIFY(settings.getChannelNames() == ChannelNameEnum::CAPTION);
+    QCOMPARE(table.item(tales, CommunicationsPanelPage::Channel)->text(), QString{"Tales"});
+}
+
+void TestComms::testShortChannelTags()
+{
+    // MUME's channels, by the labels the tabs show
+    const QStringList
+        labels{"narrate", "whisper", "tell", "pray", "sing", "ask", "say", "smile", "emote", "yell"};
+    const auto tags = CommLogFormat::makeShortTags(labels);
+    QCOMPARE(tags.size(), labels.size());
+    QCOMPARE(tags.value("tell"), QString{"T"});
+    QCOMPARE(tags.value("narrate"), QString{"N"});
+    QCOMPARE(tags.value("say"), QString{"SA"});
+    QCOMPARE(tags.value("sing"), QString{"SI"});
+    QCOMPARE(tags.value("smile"), QString{"SM"});
+
+    // a label that is the start of another keeps its whole name
+    const auto nested = CommLogFormat::makeShortTags({"tell", "tells", "Tales"});
+    QCOMPARE(nested.value("tell"), QString{"TELL"});
+    QCOMPARE(nested.value("tells"), QString{"TELLS"});
+    QCOMPARE(nested.value("Tales"), QString{"TA"});
+    QVERIFY(CommLogFormat::makeShortTags({}).isEmpty());
+}
+
+void TestComms::testTalkerTypeFilter()
+{
+    using CommLogFormat::getTalkerTypeKey;
+    QCOMPARE(getTalkerTypeKey(CommTalkerTypeEnum::NPC), QString{"npc"});
+    QCOMPARE(getTalkerTypeKey(CommTalkerTypeEnum::PLAYER), QString{"player"});
+    QCOMPARE(getTalkerTypeKey(CommTalkerTypeEnum::NONE), QString{"other"});
+    QCOMPARE(getTalkerTypeKey(CommTalkerTypeEnum::OTHER), QString{"other"});
+    QCOMPARE(CommLogFormat::sortTalkerTypes({"other", "enemy", "bogus", "npc", "player"}),
+             (QStringList{"player", "npc", "enemy", "other"}));
+
+    CommLogModel model;
+    // rows: 0 npc tale, 1 player tale, 2 your tale, 3 npc tell
+    model.slot_addMessage(makeMessage("tales", "Gatekeeper", CommTalkerTypeEnum::NPC));
+    model.slot_addMessage(makeMessage("tales", "Bilbo", CommTalkerTypeEnum::PLAYER));
+    model.slot_addMessage(makeMessage("tales", "you"));
+    model.slot_addMessage(makeMessage("tells", "Sauron", CommTalkerTypeEnum::NPC));
+
+    CommLogFilterModel all;
+    all.setSourceModel(&model);
+    all.showAll({"tales", "tells"});
+    CommLogFilterModel tales;
+    tales.setSourceModel(&model);
+    tales.showChannel("tales");
+
+    // hiding NPCs on one channel hides them there, in its tab and in "All", but not
+    // your own messages or NPCs on other channels
+    const QHash<QString, QSet<QString>> hidden{{"tales", {"npc"}}};
+    all.setHiddenTalkerTypes(hidden);
+    tales.setHiddenTalkerTypes(hidden);
+    QCOMPARE(sourceRows(tales), (std::vector<int>{1, 2}));
+    QCOMPARE(sourceRows(all), (std::vector<int>{1, 2, 3}));
+
+    // hidden messages stay in the log: showing the type again brings them back
+    tales.setHiddenTalkerTypes({});
+    QCOMPARE(sourceRows(tales), (std::vector<int>{0, 1, 2}));
+}
+
+void TestComms::testTalkerTypeSettings()
+{
+    const auto restore = changeSettingsForTest();
+    auto &settings = setConfig().communicationsPanel;
+    settings.rememberChannels({{"test-tales", "narrate", "Tales"}, {"test-tells", "tell", "Tells"}});
+    settings.setTalkerTypeHeard("test-tales", "player");
+    settings.setTalkerTypeHeard("test-tales", "npc");
+    settings.setTalkerTypeHeard("test-tales", "npc");
+    QCOMPARE(settings.getHeardTalkerTypes("test-tales"), (QStringList{"player", "npc"}));
+    settings.setTalkerTypeHeard("test-tells", "player");
+
+    QVERIFY(settings.isTalkerTypeShown("test-tales", "npc"));
+    settings.setTalkerTypeShown("test-tales", "npc", false);
+    QVERIFY(!settings.isTalkerTypeShown("test-tales", "npc"));
+    QVERIFY(settings.isTalkerTypeShown("test-tales", "player"));
+    QVERIFY(settings.isTalkerTypeShown("test-tells", "npc"));
+    settings.setTalkerTypeShown("test-tales", "npc", true);
+    QVERIFY(!settings.getHiddenTalkerTypes().contains("test-tales"));
+
+    // the page's "From" button lists only the types the channel has had
+    CommunicationsPanelPage page{nullptr};
+    page.slot_loadConfig();
+    const int tales = static_cast<int>(settings.getKnownChannels().indexOf("test-tales"));
+    const int tells = static_cast<int>(settings.getKnownChannels().indexOf("test-tells"));
+    QToolButton *const talesFrom = page.getFromButton(tales);
+    QToolButton *const tellsFrom = page.getFromButton(tells);
+    QVERIFY(talesFrom != nullptr && tellsFrom != nullptr);
+    QVERIFY(!tellsFrom->isEnabled()); // only players so far
+    QVERIFY(talesFrom->isEnabled());
+    QCOMPARE(talesFrom->text(), QString{"Everyone"});
+    QVERIFY(talesFrom->menu() == nullptr); // no QMenu::exec(): not available on wasm
+    const auto *const fromMenu = talesFrom->findChild<QMenu *>();
+    QVERIFY(fromMenu != nullptr);
+    const QList<QAction *> actions = fromMenu->actions();
+    QCOMPARE(actions.size(), 2);
+    QCOMPARE(actions.at(1)->text(), QString{"NPCs"});
+    actions.at(1)->setChecked(false);
+    QVERIFY(!settings.isTalkerTypeShown("test-tales", "npc"));
+    QCOMPARE(talesFrom->text(), QString{"Players"});
 }
 
 QTEST_MAIN(TestComms)

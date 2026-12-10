@@ -15,6 +15,8 @@
 #include "../clock/mumeclock.h"
 #include "../clock/mumeclockwidget.h"
 #include "../clock/mumemoment.h"
+#include "../comms/CommTracker.h"
+#include "../comms/CommunicationsWidget.h"
 #include "../display/AssetStreamLoader.h"
 #include "../display/InfomarkSelection.h"
 #include "../display/MapCanvasData.h"
@@ -281,6 +283,26 @@ MainWindow::MainWindow()
 
         m_adventureTracker = adv;
         m_dockDialogAdventure = dock;
+    });
+
+    // Window -> Side Panels -> Communications Panel (MUME's channels, from GMCP Comm.Channel)
+    std::invoke([this] {
+        auto *const tracker = new CommTracker(deref(m_gameObserver), this);
+        auto *const w = new CommunicationsWidget(deref(tracker), this);
+        connect(w, &CommunicationsWidget::sig_showChannelSettings, this, [this]() {
+            slot_onPreferences();
+            deref(m_configDialog).showCommunicationsPanelPage();
+        });
+        auto *const dock = new QDockWidget(tr("Communications Panel"), this);
+        dock->setObjectName("DockWidgetCommunications");
+        dock->setAllowedAreas(Qt::AllDockWidgetAreas);
+        dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable
+                          | QDockWidget::DockWidgetMovable);
+        addDockWidget(Qt::BottomDockWidgetArea, dock);
+        dock->setWidget(w);
+        dock->hide();
+
+        m_dockDialogCommunications = dock;
     });
 
     // Window -> Side Panels -> Description / Area Panel
@@ -1434,6 +1456,7 @@ void MainWindow::setupMenuBar()
     sidepanels->addAction(m_dockDialogGroup->toggleViewAction());
     sidepanels->addAction(m_dockDialogRoom->toggleViewAction());
     sidepanels->addAction(m_dockDialogAdventure->toggleViewAction());
+    sidepanels->addAction(m_dockDialogCommunications->toggleViewAction());
     sidepanels->addAction(m_dockDialogDescription->toggleViewAction());
     sidepanels->addAction(m_dockDialogTimers->toggleViewAction());
     sidepanels->addAction(m_dockDialogAsync->toggleViewAction());

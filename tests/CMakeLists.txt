@@ -311,10 +311,23 @@ add_test(NAME TestAdventure COMMAND TestAdventure)
 
 # Comms
 set(comms_SRCS
+        ../src/comms/CommLogFilterModel.cpp
+        ../src/comms/CommLogFilterModel.h
+        ../src/comms/CommLogFormat.cpp
+        ../src/comms/CommLogFormat.h
+        ../src/comms/CommLogModel.cpp
+        ../src/comms/CommLogModel.h
+        ../src/comms/CommLogView.cpp
+        ../src/comms/CommLogView.h
         ../src/comms/CommTracker.cpp
         ../src/comms/CommTracker.h
         )
-set(TestComms_SRCS testcomms.cpp testcomms.h)
+set(TestComms_SRCS
+        testcomms.cpp
+        testcomms.h
+        ../src/preferences/communicationspanelpage.cpp
+        ../src/preferences/communicationspanelpage.h
+        )
 add_executable(TestComms ${TestComms_SRCS} ${comms_SRCS})
 add_dependencies(TestComms mm_test mm_global)
 target_link_libraries(TestComms mm_test mm_global Qt6::Widgets Qt6::Network Qt6::Test coverage_config)

@@ -19,9 +19,11 @@
 
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #include <QByteArray>
 #include <QColor>
+#include <QHash>
 #include <QMap>
 #include <QObject>
 #include <QString>
@@ -364,6 +366,167 @@ public:
     private:
         SUBGROUP();
     } adventurePanel;
+
+    struct NODISCARD CommunicationsPanelSettings final
+    {
+    private:
+        ChangeMonitor m_changeMonitor;
+        // Channels are stored by Comm.Channel name; the lists hold what is switched off,
+        // so channels MUME adds later are shown.
+        QStringList m_hiddenChannelTabs;
+        QStringList m_channelsHiddenFromAll;
+        bool m_showOwnChannelMessages = true;
+        bool m_countUnreadMessages = true;
+        ChannelTagEnum m_channelTag = ChannelTagEnum::FULL;
+        ChannelNameEnum m_channelNames = ChannelNameEnum::COMMAND;
+        // Every channel MUME has listed, in its order, with its command and caption,
+        // so tabs and the preferences page work before MUME sends the list again.
+        QStringList m_knownChannels;
+        QHash<QString, QString> m_channelCommands;
+        QHash<QString, QString> m_channelCaptions;
+        // Names the player gave channels; they win over the command or caption.
+        QHash<QString, QString> m_renamedChannels;
+        // Channels that have had a message: only these get a tab.
+        QStringList m_heardChannels;
+        // Per channel, talker types (e.g. "npc") of messages it has had, and those hidden.
+        QHash<QString, QStringList> m_heardTalkerTypes;
+        QHash<QString, QStringList> m_hiddenTalkerTypes;
+
+    public:
+        explicit CommunicationsPanelSettings() = default;
+        ~CommunicationsPanelSettings() = default;
+        DELETE_CTORS_AND_ASSIGN_OPS(CommunicationsPanelSettings);
+
+    public:
+        NODISCARD bool isChannelTabShown(const QString &channel) const
+        {
+            return !m_hiddenChannelTabs.contains(channel);
+        }
+        void setChannelTabShown(const QString &channel, const bool show)
+        {
+            setListed(m_hiddenChannelTabs, channel, !show);
+        }
+
+        NODISCARD bool isChannelShownInAll(const QString &channel) const
+        {
+            return !m_channelsHiddenFromAll.contains(channel);
+        }
+        void setChannelShownInAll(const QString &channel, const bool show)
+        {
+            setListed(m_channelsHiddenFromAll, channel, !show);
+        }
+
+        NODISCARD ChannelTagEnum getChannelTag() const { return m_channelTag; }
+        void setChannelTag(const ChannelTagEnum tag)
+        {
+            if (m_channelTag != tag) {
+                m_channelTag = tag;
+                m_changeMonitor.notifyAll();
+            }
+        }
+
+        NODISCARD ChannelNameEnum getChannelNames() const { return m_channelNames; }
+        void setChannelNames(const ChannelNameEnum names)
+        {
+            if (m_channelNames != names) {
+                m_channelNames = names;
+                m_changeMonitor.notifyAll();
+            }
+        }
+
+        struct NODISCARD ChannelInfo final
+        {
+            QString name;    // e.g. "socials"
+            QString command; // e.g. "smile"; may be empty
+            QString caption; // e.g. "Socials"; may be empty
+        };
+        // Adds new channels at the end and updates their command and caption;
+        // empty ones are kept as they were.
+        void rememberChannels(const std::vector<ChannelInfo> &channels);
+        NODISCARD const QStringList &getKnownChannels() const { return m_knownChannels; }
+
+        // The channel's name on its tab: the player's name for it, if any, else the default.
+        NODISCARD QString getChannelLabel(const QString &channel) const;
+        // The command or caption, as chosen with setChannelNames(), else the channel name.
+        NODISCARD QString getDefaultChannelLabel(const QString &channel) const;
+        // An empty label, or the default one, removes the player's name.
+        void setChannelLabel(const QString &channel, const QString &label);
+        NODISCARD bool isChannelRenamed(const QString &channel) const
+        {
+            return m_renamedChannels.contains(channel);
+        }
+
+        NODISCARD bool isChannelHeard(const QString &channel) const
+        {
+            return m_heardChannels.contains(channel);
+        }
+        void setChannelHeard(const QString &channel) { setListed(m_heardChannels, channel, true); }
+
+        // Talker types are keys like "npc" or "enemy"; see CommLogFormat.
+        NODISCARD QStringList getHeardTalkerTypes(const QString &channel) const
+        {
+            return m_heardTalkerTypes.value(channel);
+        }
+        void setTalkerTypeHeard(const QString &channel, const QString &type)
+        {
+            setListedIn(m_heardTalkerTypes, channel, type, true);
+        }
+        NODISCARD bool isTalkerTypeShown(const QString &channel, const QString &type) const
+        {
+            return !m_hiddenTalkerTypes.value(channel).contains(type);
+        }
+        void setTalkerTypeShown(const QString &channel, const QString &type, const bool show)
+        {
+            setListedIn(m_hiddenTalkerTypes, channel, type, !show);
+        }
+        // Talker types hidden on any channel, by channel.
+        NODISCARD const QHash<QString, QStringList> &getHiddenTalkerTypes() const
+        {
+            return m_hiddenTalkerTypes;
+        }
+
+        NODISCARD bool getShowOwnChannelMessages() const { return m_showOwnChannelMessages; }
+        void setShowOwnChannelMessages(const bool show)
+        {
+            m_showOwnChannelMessages = show;
+            m_changeMonitor.notifyAll();
+        }
+
+        // Tabs not shown count new messages, e.g. "tell (2)".
+        NODISCARD bool getCountUnreadMessages() const { return m_countUnreadMessages; }
+        void setCountUnreadMessages(const bool count)
+        {
+            m_countUnreadMessages = count;
+            m_changeMonitor.notifyAll();
+        }
+
+        void registerChangeCallback(const ChangeMonitor::Lifetime &lifetime,
+                                    const ChangeMonitor::Function &callback)
+        {
+            return m_changeMonitor.registerChangeCallback(lifetime, callback);
+        }
+
+    private:
+        // setListed() on the channel's list in the map; an empty list is removed.
+        void setListedIn(QHash<QString, QStringList> &map,
+                         const QString &channel,
+                         const QString &value,
+                         bool listed);
+        void setListed(QStringList &list, const QString &channel, const bool listed)
+        {
+            if (list.contains(channel) == listed) {
+                return;
+            }
+            if (listed) {
+                list.append(channel);
+            } else {
+                list.removeAll(channel);
+            }
+            m_changeMonitor.notifyAll();
+        }
+
+        SUBGROUP();
+    } communicationsPanel;
 
     struct NODISCARD AudioSettings final
     {

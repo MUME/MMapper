@@ -15,4 +15,13 @@ private slots:
     static void testCommTrackerMessages();
     static void testCommTrackerIgnoresBadInput();
     static void testCommTrackerQuotedWords();
+    static void testLogModel();
+    static void testLogFilterModel();
+    static void testLogFormat();
+    static void testLogView();
+    static void testChannelSettings();
+    static void testCommunicationsPanelPage();
+    static void testShortChannelTags();
+    static void testTalkerTypeFilter();
+    static void testTalkerTypeSettings();
 };

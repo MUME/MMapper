@@ -56,8 +56,18 @@ set(mmapper_SRCS
     clock/mumeclockwidget.h
     clock/mumemoment.cpp
     clock/mumemoment.h
+    comms/CommLogFilterModel.cpp
+    comms/CommLogFilterModel.h
+    comms/CommLogFormat.cpp
+    comms/CommLogFormat.h
+    comms/CommLogModel.cpp
+    comms/CommLogModel.h
+    comms/CommLogView.cpp
+    comms/CommLogView.h
     comms/CommTracker.cpp
     comms/CommTracker.h
+    comms/CommunicationsWidget.cpp
+    comms/CommunicationsWidget.h
     configuration/GroupConfig.cpp
     configuration/GroupConfig.h
     configuration/NamedConfig.h
@@ -570,6 +580,8 @@ set(mmapper_SRCS
     preferences/autologpage.h
     preferences/clientpage.cpp
     preferences/clientpage.h
+    preferences/communicationspanelpage.cpp
+    preferences/communicationspanelpage.h
     preferences/generalpage.cpp
     preferences/generalpage.h
     preferences/graphicspage.cpp
