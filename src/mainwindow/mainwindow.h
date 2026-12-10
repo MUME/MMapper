@@ -90,6 +90,7 @@ private:
     QDockWidget *m_dockDialogClient = nullptr;
     QDockWidget *m_dockDialogGroup = nullptr;
     QDockWidget *m_dockDialogAdventure = nullptr;
+    QDockWidget *m_dockDialogCommunications = nullptr;
     QDockWidget *m_dockDialogDescription = nullptr;
     QDockWidget *m_dockDialogTimers = nullptr;
     QDockWidget *m_dockDialogAsync = nullptr;
