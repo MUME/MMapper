@@ -246,6 +246,8 @@ ConstString KEY_HEARD_CHANNELS = "Channels with messages";
 ConstString KEY_HEARD_TALKER_TYPES = "Talker types with messages";
 ConstString KEY_HIDDEN_TALKER_TYPES = "Hidden talker types";
 ConstString KEY_CHANNEL_TAGS = "Channel tags in All";
+ConstString KEY_CHANNEL_COLORS = "Channel colors";
+ConstString KEY_CUSTOM_CHANNEL_COLORS = "Custom channel colors";
 ConstString KEY_DISPLAY_CLOCK = "Display clock";
 ConstString KEY_DRAW_DOOR_NAMES = "Draw door names";
 ConstString KEY_DRAW_NOT_MAPPED_EXITS = "Draw not mapped exits";
@@ -478,6 +480,20 @@ NODISCARD static ChannelTagEnum sanitizeChannelTag(const uint32_t input)
 
     qWarning() << "invalid ChannelTagEnum:" << input;
     return ChannelTagEnum::FULL;
+}
+
+NODISCARD static ChannelColorsEnum sanitizeChannelColors(const uint32_t input)
+{
+    const auto colors = static_cast<ChannelColorsEnum>(input);
+    switch (colors) {
+    case ChannelColorsEnum::MUME:
+    case ChannelColorsEnum::WOW:
+    case ChannelColorsEnum::NONE:
+        return colors;
+    }
+
+    qWarning() << "invalid ChannelColorsEnum:" << input;
+    return ChannelColorsEnum::MUME;
 }
 
 NODISCARD static ChannelNameEnum sanitizeChannelNames(const uint32_t input)
@@ -946,6 +962,18 @@ void Configuration::CommunicationsPanelSettings::read(const QSettings &conf)
         conf.value(KEY_HIDDEN_TALKER_TYPES, QStringList{}).toStringList());
     m_channelTag = sanitizeChannelTag(
         conf.value(KEY_CHANNEL_TAGS, static_cast<uint32_t>(ChannelTagEnum::FULL)).toUInt());
+    m_channelColors = sanitizeChannelColors(
+        conf.value(KEY_CHANNEL_COLORS, static_cast<uint32_t>(ChannelColorsEnum::MUME)).toUInt());
+    m_customChannelColors.clear();
+    const QHash<QString, QString> customColors = fromChannelLines(
+        conf.value(KEY_CUSTOM_CHANNEL_COLORS, QStringList{}).toStringList());
+    for (auto it = customColors.cbegin(); it != customColors.cend(); ++it) {
+        if (it.value().isEmpty() || isValidAnsi(it.value())) {
+            m_customChannelColors.insert(it.key(), it.value());
+        } else {
+            qWarning() << "invalid ansi code: " << it.value();
+        }
+    }
     // e.g. "Cancel" in the preferences reads the saved settings back: update the panel
     m_changeMonitor.notifyAll();
 }
@@ -1245,6 +1273,8 @@ void Configuration::CommunicationsPanelSettings::write(QSettings &conf) const
     conf.setValue(KEY_HEARD_TALKER_TYPES, toChannelListLines(m_heardTalkerTypes));
     conf.setValue(KEY_HIDDEN_TALKER_TYPES, toChannelListLines(m_hiddenTalkerTypes));
     conf.setValue(KEY_CHANNEL_TAGS, static_cast<uint32_t>(m_channelTag));
+    conf.setValue(KEY_CHANNEL_COLORS, static_cast<uint32_t>(m_channelColors));
+    conf.setValue(KEY_CUSTOM_CHANNEL_COLORS, toChannelLines(m_customChannelColors));
 }
 
 void Configuration::AudioSettings::write(QSettings &conf) const

@@ -3,12 +3,14 @@
 
 #include "testcomms.h"
 
+#include "../src/comms/ChannelColors.h"
 #include "../src/comms/CommLogFilterModel.h"
 #include "../src/comms/CommLogFormat.h"
 #include "../src/comms/CommLogModel.h"
 #include "../src/comms/CommLogView.h"
 #include "../src/comms/CommTracker.h"
 #include "../src/configuration/configuration.h"
+#include "../src/global/AnsiTextUtils.h"
 #include "../src/global/tests.h"
 #include "../src/observer/gameobserver.h"
 #include "../src/preferences/communicationspanelpage.h"
@@ -397,6 +399,10 @@ void TestComms::testLogFormat()
     QCOMPARE(line(7), "Bilbo waves." + reset);
     // one line per message; the "All" tab puts the channel in front
     QCOMPARE(line(8, "narrate"), "[narrate] [\x1b[33mBilbo\x1b[0m]: hi  there" + reset);
+    // a channel colour colours the whole line, also after the talker's own colour
+    const QString cyan = "\x1b[36m";
+    QCOMPARE(CommLogFormat::formatMessage(capture.messages.at(8), "narrate", cyan),
+             cyan + "[narrate] [\x1b[33mBilbo" + reset + cyan + "]: hi  there" + reset);
 
     QVERIFY(CommLogFormat::getTalkerColor(CommTalkerTypeEnum::NPC).isEmpty());
     QCOMPARE(CommLogFormat::getTalkerColor(CommTalkerTypeEnum::ALLY), QString{"\x1b[32m"});
@@ -583,6 +589,14 @@ void TestComms::testCommunicationsPanelPage()
     page.getCountUnreadCheckBox().setChecked(false);
     QVERIFY(!settings.getCountUnreadMessages());
 
+    // channel colours
+    settings.setChannelColors(ChannelColorsEnum::MUME);
+    page.slot_loadConfig();
+    QComboBox &colors = page.getChannelColorsComboBox();
+    QCOMPARE(colors.currentData().toInt(), static_cast<int>(ChannelColorsEnum::MUME));
+    colors.setCurrentIndex(colors.findData(static_cast<int>(ChannelColorsEnum::WOW)));
+    QVERIFY(settings.getChannelColors() == ChannelColorsEnum::WOW);
+
     // channel tags in "All"
     settings.setChannelTag(ChannelTagEnum::FULL);
     page.slot_loadConfig();
@@ -703,6 +717,70 @@ void TestComms::testTalkerTypeSettings()
     actions.at(1)->setChecked(false);
     QVERIFY(!settings.isTalkerTypeShown("test-tales", "npc"));
     QCOMPARE(talesFrom->text(), QString{"Players"});
+}
+
+void TestComms::testChannelColors()
+{
+    using namespace ChannelColors;
+
+    // MUME's defaults ("change colour" in the game)
+    QCOMPARE(getPresetColor(ChannelColorsEnum::MUME, "tales"), QString{"[33m"});
+    QCOMPARE(getPresetColor(ChannelColorsEnum::MUME, "tells"), QString{"[32m"});
+    QCOMPARE(getPresetColor(ChannelColorsEnum::MUME, "yells"), QString{"[35m"});
+    QCOMPARE(getPresetColor(ChannelColorsEnum::MUME, "says"), QString{"[36m"});
+    QVERIFY(getPresetColor(ChannelColorsEnum::MUME, "unknown").isEmpty());
+    // World of Warcraft's chat colours, e.g. pink whispers
+    QCOMPARE(getPresetColor(ChannelColorsEnum::WOW, "tells"), QString{"[38;2;255;128;255m"});
+    QVERIFY(getPresetColor(ChannelColorsEnum::NONE, "tells").isEmpty());
+
+    QCOMPARE(toEscape("[32m"), QString{"\x1b[32m"});
+    QVERIFY(toEscape("").isEmpty());
+
+    // tab colours: kept where they read well, made darker or lighter where they don't
+    const QColor black{Qt::black};
+    const QColor white{Qt::white};
+    QVERIFY(!getReadableColor("", black).has_value());
+    QVERIFY(!getReadableColor("[1m", black).has_value()); // no text colour
+    QCOMPARE(getReadableColor("[38;2;255;128;255m", black).value(), QColor(255, 128, 255));
+    const QColor yellow = mmqt::toQColor(AnsiColor16Enum::yellow);
+    QCOMPARE(getReadableColor("[33m", black).value(), yellow);
+    const QColor onWhite = getReadableColor("[33m", white).value();
+    QVERIFY(onWhite.lightnessF() < yellow.lightnessF());
+    const QColor blue = getReadableColor("[34m", black).value(); // dark blue on black
+    QVERIFY(blue.lightnessF() > mmqt::toQColor(AnsiColor16Enum::blue).lightnessF());
+    QCOMPARE(getTextColor("[34m").value(), mmqt::toQColor(AnsiColor16Enum::blue));
+
+    // the player's colours win over the preset's; a new preset drops them
+    const auto restore = changeSettingsForTest();
+    auto &settings = setConfig().communicationsPanel;
+    settings.rememberChannels({{"tells", "tell", "Tells"}, {"tales", "narrate", "Tales"}});
+    settings.setChannelColors(ChannelColorsEnum::MUME);
+    QCOMPARE(getChannelColor("tells"), QString{"[32m"});
+    settings.setCustomChannelColor("tells", "[1;31m");
+    QCOMPARE(getChannelColor("tells"), QString{"[1;31m"});
+    settings.setCustomChannelColor("tales", ""); // no colour
+    QVERIFY(getChannelColor("tales").isEmpty());
+    settings.resetChannelColor("tales");
+    QCOMPARE(getChannelColor("tales"), QString{"[33m"});
+
+    // the page's "Color" column
+    CommunicationsPanelPage page{nullptr};
+    page.slot_loadConfig();
+    const QStringList &channels = settings.getKnownChannels();
+    const int tells = static_cast<int>(channels.indexOf("tells"));
+    const int tales = static_cast<int>(channels.indexOf("tales"));
+    QCOMPARE(deref(page.getColorButton(tells)).text(), QString{"Changed"});
+    QCOMPARE(deref(page.getColorButton(tales)).text(), QString{"Preset"});
+    const auto *const menu = deref(page.getColorButton(tells)).findChild<QMenu *>();
+    QCOMPARE(deref(menu).actions().size(), 2);
+    deref(menu).actions().at(1)->trigger(); // "Use Preset Color"
+    QCOMPARE(getChannelColor("tells"), QString{"[32m"});
+    QCoreApplication::processEvents(); // the table is rebuilt
+    QCOMPARE(deref(page.getColorButton(tells)).text(), QString{"Preset"});
+
+    settings.setCustomChannelColor("tells", "[1;31m");
+    settings.setChannelColors(ChannelColorsEnum::WOW);
+    QVERIFY(!settings.getCustomChannelColor("tells").has_value());
 }
 
 QTEST_MAIN(TestComms)

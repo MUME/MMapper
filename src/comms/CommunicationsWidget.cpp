@@ -5,6 +5,8 @@
 
 #include "../configuration/configuration.h"
 #include "../global/window_utils.h"
+#include "../preferences/AnsiColorDialog.h"
+#include "ChannelColors.h"
 #include "CommLogFilterModel.h"
 #include "CommLogFormat.h"
 #include "CommLogModel.h"
@@ -13,6 +15,7 @@
 #include <algorithm>
 
 #include <QAction>
+#include <QEvent>
 #include <QMenu>
 #include <QSet>
 #include <QSignalBlocker>
@@ -184,10 +187,15 @@ void CommunicationsWidget::applySettings()
     const QHash<QString, QSet<QString>> hidden = getHiddenTalkerTypes();
     QSet<QString> inAll;
     QHash<QString, QString> labels;
+    QHash<QString, QString> colors;
     QHash<QString, CommLogView *> views;
     for (const QString &channel : settings.getKnownChannels()) {
         const QString label = settings.getChannelLabel(channel);
         labels.insert(channel, label);
+        if (const QString color = ChannelColors::toEscape(ChannelColors::getChannelColor(channel));
+            !color.isEmpty()) {
+            colors.insert(channel, color);
+        }
         if (settings.isChannelShownInAll(channel)) {
             inAll.insert(channel);
         }
@@ -203,6 +211,9 @@ void CommunicationsWidget::applySettings()
         view->setShowOwnMessages(settings.getShowOwnChannelMessages());
         view->setHiddenTalkerTypes(hidden);
         views.insert(channel, view);
+        view->setChannelColors(colors.contains(channel)
+                                   ? QHash<QString, QString>{{channel, colors.value(channel)}}
+                                   : QHash<QString, QString>{});
         m_tabs->addTab(view, label);
     }
 
@@ -239,6 +250,7 @@ void CommunicationsWidget::applySettings()
 
     m_allView->setShowOwnMessages(settings.getShowOwnChannelMessages());
     m_allView->setHiddenTalkerTypes(hidden);
+    m_allView->setChannelColors(colors);
     m_allView->showAll(inAll, tags);
 
     if (const int index = m_tabs->indexOf(current); index >= 0) {
@@ -278,6 +290,17 @@ void CommunicationsWidget::updateTabText(CommLogView *const view)
     const int unread = m_unread.value(view);
     m_tabs->setTabText(index, unread > 0 ? QStringLiteral("%1 (%2)").arg(label).arg(unread) : label);
 
+    // The channel's colour, made readable on the tab bar in light and dark mode;
+    // an invalid colour gives the tab bar's normal text colour.
+    QTabBar &tabBar = deref(m_tabs->tabBar());
+    const std::optional<QColor> color
+        = (view == m_allView)
+              ? std::nullopt
+              : ChannelColors::getReadableColor(ChannelColors::getChannelColor(
+                                                    m_channelViews.key(view)),
+                                                tabBar.palette().color(QPalette::Window));
+    tabBar.setTabTextColor(index, color.value_or(QColor{}));
+
     // A filtered tab says so, so that a quiet tab doesn't look broken.
     const QString channel = m_channelViews.key(view);
     QStringList hiddenLabels;
@@ -291,6 +314,17 @@ void CommunicationsWidget::updateTabText(CommLogView *const view)
                           hiddenLabels.isEmpty()
                               ? QString{}
                               : tr("Hiding messages from: %1").arg(hiddenLabels.join(", ")));
+}
+
+void CommunicationsWidget::changeEvent(QEvent *const event)
+{
+    QWidget::changeEvent(event);
+    // e.g. the system switched between light and dark mode: tab colours follow
+    if (event->type() == QEvent::PaletteChange) {
+        for (CommLogView *const view : std::as_const(m_channelViews)) {
+            updateTabText(view);
+        }
+    }
 }
 
 void CommunicationsWidget::clearUnread()
@@ -341,6 +375,17 @@ void CommunicationsWidget::addChannelOptions(QMenu &menu, const QString &clicked
         });
 
         addTalkerTypeOptions(menu, clickedChannel);
+
+        QAction *const color = menu.addAction(tr("Change Color..."));
+        connect(color, &QAction::triggered, this, [this, clickedChannel]() {
+            AnsiColorDialog::getColor(ChannelColors::getChannelColor(clickedChannel),
+                                      this,
+                                      [clickedChannel](const QString &picked) {
+                                          changeSettings([&clickedChannel, &picked](auto &s) {
+                                              s.setCustomChannelColor(clickedChannel, picked);
+                                          });
+                                      });
+        });
 
         QAction *const hide = menu.addAction(tr("Hide This Tab"));
         connect(hide, &QAction::triggered, this, [clickedChannel]() {

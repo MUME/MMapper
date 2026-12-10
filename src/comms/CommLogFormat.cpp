@@ -23,6 +23,19 @@ NODISCARD QString oneLine(QString text)
     return text;
 }
 
+// Colours the whole line: after every reset inside it (e.g. after a coloured talker
+// name) the line's colour starts again.
+NODISCARD QString colored(const QString &line, const QString &color)
+{
+    if (color.isEmpty()) {
+        return line;
+    }
+    QString result = line;
+    result.replace(RESET, RESET + color);
+    result.replace(QStringLiteral("\x1b[m"), RESET + color);
+    return color + result;
+}
+
 NODISCARD QString capitalized(QString name)
 {
     if (!name.isEmpty()) {
@@ -112,7 +125,9 @@ QString getTalkerColor(const CommTalkerTypeEnum type)
     return QString{};
 }
 
-QString formatMessage(const CommMessage &message, const QString &channelLabel)
+QString formatMessage(const CommMessage &message,
+                      const QString &channelLabel,
+                      const QString &channelColor)
 {
     QString line;
     if (!channelLabel.isEmpty()) {
@@ -134,7 +149,7 @@ QString formatMessage(const CommMessage &message, const QString &channelLabel)
         line += QStringLiteral("[%1]: ").arg(color.isEmpty() ? talker : color + talker + RESET);
         line += message.words;
     }
-    return oneLine(line) + RESET;
+    return colored(oneLine(line), channelColor) + RESET;
 }
 
 QHash<QString, QString> makeShortTags(const QStringList &labels)

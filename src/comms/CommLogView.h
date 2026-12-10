@@ -30,7 +30,8 @@ private:
     QTextEdit *m_textEdit = nullptr;
     std::unique_ptr<mmqt::AnsiTextToDocument> m_ansi;
     mmqt::AnsiHtmlDefaults m_colors;
-    QHash<QString, QString> m_labels; // channel name -> label; only the "All" tab uses them
+    QHash<QString, QString> m_labels;        // channel name -> label; only the "All" tab uses them
+    QHash<QString, QString> m_channelColors; // channel name -> ANSI escape sequence
 
 public:
     explicit CommLogView(CommLogModel &model,
@@ -51,6 +52,8 @@ public:
     void setShowOwnMessages(bool show);
     // Talker types hidden per channel, e.g. {"tales": {"npc"}}.
     void setHiddenTalkerTypes(const QHash<QString, QSet<QString>> &hidden);
+    // The colour of each channel's lines, as ANSI escape sequences, e.g. {"tells": "\x1b[32m"}.
+    void setChannelColors(const QHash<QString, QString> &colors);
 
 private:
     void rebuild();

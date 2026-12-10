@@ -30,6 +30,7 @@ class QTabWidget;
 // arrive, e.g. "tell (2)", until it is opened, or until "All" is opened while it shows
 // that channel; messages the shown tab also has (e.g. tells in "All") are seen, so they
 // don't count. "All" itself never counts.
+// Each channel's lines and tab name have the channel's colour (see ChannelColors).
 // Read-only: players reply in their MUD client, where MUME's lines still arrive.
 class NODISCARD_QOBJECT CommunicationsWidget final : public QWidget
 {
@@ -62,6 +63,9 @@ private:
     // "Show Messages From" with the channel's talker types, if it has had more than one.
     void addTalkerTypeOptions(QMenu &menu, const QString &channel);
     void popupMenu(std::unique_ptr<QMenu> menu, const QString &clickedChannel, QPoint globalPos);
+
+protected:
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void slot_updatedChannels(const std::vector<CommChannel> &channels);

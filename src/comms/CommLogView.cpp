@@ -103,6 +103,15 @@ void CommLogView::setHiddenTalkerTypes(const QHash<QString, QSet<QString>> &hidd
     rebuild();
 }
 
+void CommLogView::setChannelColors(const QHash<QString, QString> &colors)
+{
+    if (m_channelColors == colors) {
+        return;
+    }
+    m_channelColors = colors;
+    rebuild();
+}
+
 void CommLogView::rebuild()
 {
     m_textEdit->clear();
@@ -129,7 +138,9 @@ QStringList CommLogView::appendRows(const int first, const int last)
             fromOthers.append(message.channel);
         }
         const QString label = allTab ? m_labels.value(message.channel, message.channel) : QString{};
-        m_ansi->displayText(CommLogFormat::formatMessage(message, label) + QChar('\n'));
+        m_ansi->displayText(
+            CommLogFormat::formatMessage(message, label, m_channelColors.value(message.channel))
+            + QChar('\n'));
     }
 
     auto *const scrollBar = m_textEdit->verticalScrollBar();

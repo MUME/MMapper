@@ -24,4 +24,5 @@ private slots:
     static void testShortChannelTags();
     static void testTalkerTypeFilter();
     static void testTalkerTypeSettings();
+    static void testChannelColors();
 };

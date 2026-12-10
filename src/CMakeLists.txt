@@ -56,6 +56,8 @@ set(mmapper_SRCS
     clock/mumeclockwidget.h
     clock/mumemoment.cpp
     clock/mumemoment.h
+    comms/ChannelColors.cpp
+    comms/ChannelColors.h
     comms/CommLogFilterModel.cpp
     comms/CommLogFilterModel.h
     comms/CommLogFormat.cpp

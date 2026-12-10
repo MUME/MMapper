@@ -311,6 +311,8 @@ add_test(NAME TestAdventure COMMAND TestAdventure)
 
 # Comms
 set(comms_SRCS
+        ../src/comms/ChannelColors.cpp
+        ../src/comms/ChannelColors.h
         ../src/comms/CommLogFilterModel.cpp
         ../src/comms/CommLogFilterModel.h
         ../src/comms/CommLogFormat.cpp
@@ -325,8 +327,15 @@ set(comms_SRCS
 set(TestComms_SRCS
         testcomms.cpp
         testcomms.h
+        ../src/preferences/AnsiColorDialog.cpp
+        ../src/preferences/AnsiColorDialog.h
+        ../src/preferences/AnsiColorDialog.ui
+        ../src/preferences/AnsiColorTables.cpp
+        ../src/preferences/AnsiColorTables.h
         ../src/preferences/communicationspanelpage.cpp
         ../src/preferences/communicationspanelpage.h
+        ../src/preferences/ansicombo.cpp
+        ../src/preferences/ansicombo.h
         )
 add_executable(TestComms ${TestComms_SRCS} ${comms_SRCS})
 add_dependencies(TestComms mm_test mm_global)

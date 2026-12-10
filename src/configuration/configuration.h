@@ -18,6 +18,7 @@
 #include "NamedConfig.h"
 
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -379,6 +380,10 @@ public:
         bool m_countUnreadMessages = true;
         ChannelTagEnum m_channelTag = ChannelTagEnum::FULL;
         ChannelNameEnum m_channelNames = ChannelNameEnum::COMMAND;
+        ChannelColorsEnum m_channelColors = ChannelColorsEnum::MUME;
+        // Colours the player picked, by channel, e.g. "[1;32m"; they win over the preset.
+        // An empty colour is "no colour".
+        QHash<QString, QString> m_customChannelColors;
         // Every channel MUME has listed, in its order, with its command and caption,
         // so tabs and the preferences page work before MUME sends the list again.
         QStringList m_knownChannels;
@@ -430,6 +435,41 @@ public:
         {
             if (m_channelNames != names) {
                 m_channelNames = names;
+                m_changeMonitor.notifyAll();
+            }
+        }
+
+        // The preset colours of the channels' lines and tabs; see ChannelColors.
+        // Picking a preset starts afresh: the colours picked for single channels are dropped.
+        NODISCARD ChannelColorsEnum getChannelColors() const { return m_channelColors; }
+        void setChannelColors(const ChannelColorsEnum colors)
+        {
+            if (m_channelColors != colors || !m_customChannelColors.isEmpty()) {
+                m_channelColors = colors;
+                m_customChannelColors.clear();
+                m_changeMonitor.notifyAll();
+            }
+        }
+        // The colour the player picked for the channel, if any (maybe empty: no colour).
+        NODISCARD std::optional<QString> getCustomChannelColor(const QString &channel) const
+        {
+            if (const auto it = m_customChannelColors.find(channel);
+                it != m_customChannelColors.end()) {
+                return it.value();
+            }
+            return std::nullopt;
+        }
+        void setCustomChannelColor(const QString &channel, const QString &color)
+        {
+            if (getCustomChannelColor(channel) != color) {
+                m_customChannelColors.insert(channel, color);
+                m_changeMonitor.notifyAll();
+            }
+        }
+        // Back to the preset's colour.
+        void resetChannelColor(const QString &channel)
+        {
+            if (m_customChannelColors.remove(channel)) {
                 m_changeMonitor.notifyAll();
             }
         }
