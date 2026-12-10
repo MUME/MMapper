@@ -16,6 +16,7 @@ public:
 
 private:
 private Q_SLOTS:
+    static void compactLayoutTakesInNewPanels();
     void updaterTest();
     void audioToolbarTest();
     void mapScrollerScrollMath();

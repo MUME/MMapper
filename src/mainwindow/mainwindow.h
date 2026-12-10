@@ -90,6 +90,7 @@ private:
     QDockWidget *m_dockDialogClient = nullptr;
     QDockWidget *m_dockDialogGroup = nullptr;
     QDockWidget *m_dockDialogAdventure = nullptr;
+    QDockWidget *m_dockDialogCommunications = nullptr;
     QDockWidget *m_dockDialogDescription = nullptr;
     QDockWidget *m_dockDialogTimers = nullptr;
     QDockWidget *m_dockDialogAsync = nullptr;
@@ -334,7 +335,7 @@ protected:
 
 private:
     void setCompactLayout(bool compact);
-    NODISCARD std::array<QDockWidget *, 9> panelDocks() const;
+    NODISCARD std::array<QDockWidget *, 10> panelDocks() const;
     void adoptStrayDocksIntoCompactGroup();
     void buildDefaultCompactLayout();
     void fitClientDockToTerminal();

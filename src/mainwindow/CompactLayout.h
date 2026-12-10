@@ -4,6 +4,8 @@
 
 #include "../global/macros.h"
 
+#include <QDockWidget>
+#include <QMainWindow>
 #include <QSize>
 
 // Layout policy for small (phone-sized) windows, shared by whatever shell
@@ -41,6 +43,41 @@ NODISCARD constexpr QSize probeSize(const QSize window, const QSize screen) noex
 NODISCARD constexpr int clientHeight(const QSize size) noexcept
 {
     return static_cast<int>(static_cast<double>(size.height()) * CLIENT_HEIGHT_FRACTION);
+}
+
+// Tabs every docked panel into the group at the bottom. A stored state predates any panel
+// added since it was saved, and restoreState() leaves such a panel where it was, which may
+// be beside the group as well as elsewhere.
+template<typename Docks>
+void tabIntoBottomGroup(QMainWindow &window, const Docks &docks)
+{
+    const auto isAtBottom = [&window](QDockWidget *const dock) {
+        return !dock->isFloating() && window.dockWidgetArea(dock) == Qt::BottomDockWidgetArea;
+    };
+    QDockWidget *group = nullptr;
+    for (QDockWidget *const dock : docks) {
+        if (isAtBottom(dock) && !window.tabifiedDockWidgets(dock).isEmpty()) {
+            group = dock;
+            break;
+        }
+    }
+    for (QDockWidget *const dock : docks) {
+        if (group == nullptr && isAtBottom(dock)) {
+            group = dock;
+        }
+    }
+    for (QDockWidget *const dock : docks) {
+        if (dock->isFloating() || dock == group
+            || (group != nullptr && window.tabifiedDockWidgets(group).contains(dock))) {
+            continue;
+        }
+        window.addDockWidget(Qt::BottomDockWidgetArea, dock);
+        if (group != nullptr) {
+            window.tabifyDockWidget(group, dock);
+        } else {
+            group = dock;
+        }
+    }
 }
 
 } // namespace CompactLayout
