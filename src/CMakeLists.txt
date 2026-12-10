@@ -56,6 +56,8 @@ set(mmapper_SRCS
     clock/mumeclockwidget.h
     clock/mumemoment.cpp
     clock/mumemoment.h
+    comms/CommTracker.cpp
+    comms/CommTracker.h
     configuration/GroupConfig.cpp
     configuration/GroupConfig.h
     configuration/NamedConfig.h

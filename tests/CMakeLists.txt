@@ -309,6 +309,24 @@ set_target_properties(
 )
 add_test(NAME TestAdventure COMMAND TestAdventure)
 
+# Comms
+set(comms_SRCS
+        ../src/comms/CommTracker.cpp
+        ../src/comms/CommTracker.h
+        )
+set(TestComms_SRCS testcomms.cpp testcomms.h)
+add_executable(TestComms ${TestComms_SRCS} ${comms_SRCS})
+add_dependencies(TestComms mm_test mm_global)
+target_link_libraries(TestComms mm_test mm_global Qt6::Widgets Qt6::Network Qt6::Test coverage_config)
+set_target_properties(
+        TestComms PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        COMPILE_FLAGS "${WARNING_FLAGS}"
+)
+add_test(NAME TestComms COMMAND TestComms)
+
 # AutoLogger
 set(autologger_test
         ../src/logger/LogCleanup.cpp
