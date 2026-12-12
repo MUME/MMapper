@@ -2557,7 +2557,7 @@ NODISCARD bool hasMeshDifference(const World &a, const World &b)
         bool result = false;
     };
     bool final_result = false;
-    auto merge_results = [&](const auto &tls) {
+    auto merge_results = [&final_result](const auto &tls) {
         for (const auto &tl : tls) {
             if (tl.result) {
                 final_result = true;

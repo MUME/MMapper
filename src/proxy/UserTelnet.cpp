@@ -43,16 +43,18 @@ static void normalizeForUser(std::ostream &os, const bool goAhead, const std::st
                 }
                 return rest.starts_with("\x1b[K") || rest.starts_with("\x1b[0K");
             };
-            foreachCharMulti2(line, C_CARRIAGE_RETURN, [&](const std::string_view txt) {
-                // so it's only allowed to contain carriage returns if goAhead is true?
-                // why not just remove all of the extra carriage returns?
-                // A leading one is kept: it overwrites the prompt before it.
-                if (!txt.empty()
-                    && (txt.front() != C_CARRIAGE_RETURN || goAhead || txt.data() == start
-                        || beforeEraseLine(txt))) {
-                    os << txt;
-                }
-            });
+            foreachCharMulti2(line,
+                              C_CARRIAGE_RETURN,
+                              [&os, &goAhead, &start, &beforeEraseLine](const std::string_view txt) {
+                                  // so it's only allowed to contain carriage returns if goAhead is true?
+                                  // why not just remove all of the extra carriage returns?
+                                  // A leading one is kept: it overwrites the prompt before it.
+                                  if (!txt.empty()
+                                      && (txt.front() != C_CARRIAGE_RETURN || goAhead
+                                          || txt.data() == start || beforeEraseLine(txt))) {
+                                      os << txt;
+                                  }
+                              });
         }
 
         if (hasNewline) {
