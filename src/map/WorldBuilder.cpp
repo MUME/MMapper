@@ -75,55 +75,6 @@ SanitizerChanges WorldBuilder::sanitize(ProgressCounter &counter,
         return roomMap;
     });
 
-    auto checkAndRepairExits = [&input, &lookupTable](ExternalRawRoom &r,
-                                                      const ExitDirEnum dir,
-                                                      const InOutEnum mode,
-                                                      size_t &addedMissing,
-                                                      size_t &removedInvalid) {
-        const auto rev = opposite(dir);
-        const auto otherMode = opposite(mode);
-
-        auto &exit = r.exits[dir];
-        auto &set = getInOut(exit, mode);
-
-        ExternalRoomIdSet remove_set;
-        for (const ExternalRoomId otherId : set) {
-            if (!lookupTable.contains(otherId)) {
-                // Note: Can't modify the set we're iterating.
-                remove_set.insert(otherId);
-                continue;
-            }
-
-            const auto idx = lookupTable.at(otherId);
-            ExternalRawRoom &other = input.at(idx);
-            assert(other.id == otherId);
-
-            auto &otherEx = other.exits[rev];
-            auto &otherSet = getInOut(otherEx, otherMode);
-
-            if (otherSet.contains(r.id)) {
-                continue;
-            }
-
-            // NOTE: It's always safe to modify the other set, even if it's the same room,
-            // because it's the opposite in/out of the one we're iterating.
-            //
-            // This pedantic assertion will never fire.
-            assert(std::addressof(set) != std::addressof(otherSet));
-
-            otherSet.insert(r.id);
-            ++addedMissing;
-        }
-
-        if (!remove_set.empty()) {
-            for (const ExternalRoomId other : remove_set) {
-                assert(set.contains(other));
-                set.erase(other);
-                ++removedInvalid;
-            }
-        }
-    };
-
     struct NODISCARD CoordSet final : public std::unordered_set<Coordinate>
     {
         NODISCARD bool contains(const Coordinate c) const { return find(c) != end(); }
