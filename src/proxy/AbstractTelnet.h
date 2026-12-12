@@ -170,6 +170,11 @@ private:
     bool m_recvdGA = false;
     bool m_inflateTelnet = false;
     bool m_recvdCompress = false;
+    /// MCCP failed on this connection: compression is off and refused until reset().
+    bool m_compressFailed = false;
+    /// The subnegotiation being read passed MAX_SUBNEG_BYTES; it is dropped at its IAC SE.
+    bool m_subnegOverflow = false;
+    static constexpr qsizetype MAX_SUBNEG_BYTES = 4 * 1024 * 1024;
     bool m_debug = false;
 
 public:
@@ -276,6 +281,8 @@ protected:
 
 private:
     void onReadInternal2(AppendBuffer &, uint8_t);
+    /// Appends a payload byte to the subnegotiation being read, up to MAX_SUBNEG_BYTES.
+    void appendSubnegByte(uint8_t c);
 
     /** processes a telnet command (IAC ...) */
     void processTelnetCommand(const AppendBuffer &command);
@@ -286,5 +293,8 @@ private:
 private:
     NODISCARD int onReadInternalInflate(const char *, int, AppendBuffer &);
     void resetCompress();
+    void abandonCompression();
+    /// Drops any telnet command or subnegotiation being read; what follows is read as text.
+    void resetTelnetReader();
     void processGA(AppendBuffer &cleanData);
 };
