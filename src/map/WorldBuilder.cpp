@@ -450,17 +450,19 @@ static ChangeList buildChangelist(ProgressCounter &pc,
                                   const SanitizerChanges &sanitizeOutput)
 {
     std::map<RoomId, RoomNote> notes;
-    pc.increaseTotalStepsBy(sanitizeOutput.removedDoors.size());
+    pc.setNewTask(ProgressMsg{"applying removed door names"}, sanitizeOutput.removedDoors.size());
     for (const auto &x : sanitizeOutput.removedDoors) {
         if (x.name.empty()) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
 
         const auto room = base.findRoomHandle(x.room);
         if (!room) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
 
         const auto name = std::invoke([&x]() -> std::string_view {
@@ -471,7 +473,8 @@ static ChangeList buildChangelist(ProgressCounter &pc,
 
         if (name.empty()) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
 
         const RoomNote before = std::invoke([&notes, &room]() -> RoomNote {
@@ -497,26 +500,27 @@ static ChangeList buildChangelist(ProgressCounter &pc,
     }
 
     std::map<RoomId, Coordinate> movedRooms;
-    pc.increaseTotalStepsBy(sanitizeOutput.movedRooms.size());
+    pc.setNewTask(ProgressMsg{"repairing room coordinates"}, sanitizeOutput.movedRooms.size());
     for (const MovedRoom &x : sanitizeOutput.movedRooms) {
         const auto room = base.findRoomHandle(x.room);
         if (!room) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
         movedRooms[room.getId()] = x.original;
         pc.step();
     }
 
     ChangeList changes;
-    pc.increaseTotalStepsBy(notes.size());
+    pc.setNewTask(ProgressMsg{"applying room notes"}, notes.size());
     for (const auto &kv : notes) {
         changes.add(
             room_change_types::ModifyRoomFlags{kv.first, kv.second, FlagModifyModeEnum::ASSIGN});
         pc.step();
     }
 
-    pc.increaseTotalStepsBy(movedRooms.size());
+    pc.setNewTask(ProgressMsg{"moving rooms"}, movedRooms.size());
     for (const auto &kv : movedRooms) {
         changes.add(room_change_types::TryMoveCloseTo{kv.first, kv.second});
         pc.step();
