@@ -214,7 +214,13 @@ static void addSanitized(std::ostream &os, const std::string_view sv)
         return;
     }
 
-    charset::conversion::utf8ToAscii(os, sv);
+    std::ostringstream ascii;
+    charset::conversion::utf8ToAscii(ascii, sv);
+    for (const char c : std::move(ascii).str()) {
+        // A control character (MUME sends none in room text; a broken or hostile stream may)
+        // becomes '?', as an unknown character does: what comes out is always clean ASCII.
+        os << (isPureAsciiChar(c) ? c : '?');
+    }
 }
 
 // returns true if it inserted anything
@@ -549,6 +555,16 @@ void test_conversion_to_ascii()
     TEST_ASSERT(sanitizer::sanitizeUserSupplied(utf8).getStdStringViewUtf8() == utf8_with_newline);
 }
 
+void test_control_characters()
+{
+    // Control characters become '?', so the sanitizer's own self-checks (asserts) hold.
+    const std::string withControl = "a\x01"
+                                    "b";
+    TEST_ASSERT(sanitizer::sanitizeOneLine(withControl).getStdStringViewUtf8() == "a?b");
+    TEST_ASSERT(sanitizer::sanitizeMultiline(withControl).getStdStringViewUtf8() == "a?b\n");
+    TEST_ASSERT(sanitizer::sanitizeWordWrapped(withControl, 80).getStdStringViewUtf8() == "a?b\n");
+}
+
 } // namespace
 
 namespace test {
@@ -558,5 +574,6 @@ void testSanitizer()
     ::sanitizer::detail::test_sanitize_multiline();
     ::sanitizer::detail::test_sanitize_wordwrap();
     test_conversion_to_ascii();
+    test_control_characters();
 }
 } // namespace test

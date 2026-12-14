@@ -628,9 +628,10 @@ void Proxy::allocParser()
                 return;
             }
 
-            const bool endsInNewline = s.back() == char_consts::C_NEWLINE;
-            assert(goAhead == (isPrompt || isTwiddler));
-            assert(goAhead == !endsInNewline);
+            // A go-ahead with no text before it (s empty) has no last character.
+            const bool endsInNewline = !s.isEmpty() && s.back() == char_consts::C_NEWLINE;
+            // goAhead == (isPrompt || isTwiddler) and goAhead == !endsInNewline were asserted
+            // here, but a server can send any text before a go-ahead; it is passed on as is.
 
             auto startsWithNewline = [](QStringView sv) {
                 if (sv.isEmpty()) {
