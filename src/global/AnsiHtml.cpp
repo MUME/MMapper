@@ -97,6 +97,14 @@ NODISCARD std::optional<QString> toLinkHref(const QStringView uri)
 
 namespace mmqt {
 
+// Every escape sequence the renderer acts on: OSC sequences first, then the others.
+NODISCARD static const QRegularExpression &getEscapeRegex()
+{
+    static const QRegularExpression regex{
+        R"regex(\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[^A-Za-z\x1B]*[A-Za-z]?)regex"};
+    return regex;
+}
+
 void setAnsiDefaultFormat(QTextCharFormat &format, const AnsiHtmlDefaults &defaults)
 {
     format.setBackground(defaults.defaultBg);
@@ -225,13 +233,27 @@ void AnsiTextToDocument::init()
     cursor.setCharFormat(format);
 }
 
+QString keepAnsiColors(const QStringView text)
+{
+    QString result;
+    foreach_regex(
+        getEscapeRegex(),
+        text,
+        [&result](const QStringView escape) {
+            if (isAnsiColor(escape)) {
+                result += escape;
+            }
+        },
+        [&result](const QStringView plain) { result += plain; });
+    return result;
+}
+
 void AnsiTextToDocument::displayText(const QStringView input_str)
 {
     // ANSI codes are formatted as the following:
     // escape + [ + n1 (+ n2) + m
     // OSC sequences (ESC ] ... terminated by BEL or ESC \) are matched first.
-    static const QRegularExpression ansi_regex{
-        R"regex(\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)|\x1B[^A-Za-z\x1B]*[A-Za-z]?)regex"};
+    const QRegularExpression &ansi_regex = getEscapeRegex();
     static const QRegularExpression url_regex{
         R"regex(https?:\/\/(www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b([-a-zA-Z0-9()@:%_\+.~#?&//=]*))regex"};
 

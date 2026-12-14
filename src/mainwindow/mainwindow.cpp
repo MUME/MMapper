@@ -15,6 +15,9 @@
 #include "../clock/mumeclock.h"
 #include "../clock/mumeclockwidget.h"
 #include "../clock/mumemoment.h"
+#include "../comms/CommTabModel.h"
+#include "../comms/CommTracker.h"
+#include "../comms/CommunicationsWidget.h"
 #include "../display/AssetStreamLoader.h"
 #include "../display/InfomarkSelection.h"
 #include "../display/MapCanvasData.h"
@@ -281,6 +284,31 @@ MainWindow::MainWindow()
 
         m_adventureTracker = adv;
         m_dockDialogAdventure = dock;
+    });
+
+    // Window -> Side Panels -> Communications Panel (MUME's channels, from GMCP Comm.Channel)
+    std::invoke([this] {
+        auto *const tracker = new CommTracker(deref(m_gameObserver), this);
+        auto *const tabs = new CommTabModel(deref(tracker), this);
+        auto *const w = new CommunicationsWidget(deref(tabs), this);
+        connect(w, &CommunicationsWidget::sig_showChannelSettings, this, [this]() {
+            slot_onPreferences();
+            deref(m_configDialog).showCommunicationsPanelPage();
+        });
+        // Channel tabs made later need the touch scrolling the other panels have.
+        connect(w, &CommunicationsWidget::sig_createdView, this, [this]() {
+            applyPanelScrollGesture(m_compact);
+        });
+        auto *const dock = new QDockWidget(tr("Communications Panel"), this);
+        dock->setObjectName("DockWidgetCommunications");
+        dock->setAllowedAreas(Qt::AllDockWidgetAreas);
+        dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable
+                          | QDockWidget::DockWidgetMovable);
+        addDockWidget(Qt::BottomDockWidgetArea, dock);
+        dock->setWidget(w);
+        dock->hide();
+
+        m_dockDialogCommunications = dock;
     });
 
     // Window -> Side Panels -> Description / Area Panel
@@ -1434,6 +1462,7 @@ void MainWindow::setupMenuBar()
     sidepanels->addAction(m_dockDialogGroup->toggleViewAction());
     sidepanels->addAction(m_dockDialogRoom->toggleViewAction());
     sidepanels->addAction(m_dockDialogAdventure->toggleViewAction());
+    sidepanels->addAction(m_dockDialogCommunications->toggleViewAction());
     sidepanels->addAction(m_dockDialogDescription->toggleViewAction());
     sidepanels->addAction(m_dockDialogTimers->toggleViewAction());
     sidepanels->addAction(m_dockDialogAsync->toggleViewAction());
@@ -1608,6 +1637,7 @@ void MainWindow::slot_setShowMenuBar()
     show();
 
     m_dockDialogAdventure->setMouseTracking(!showMenuBar);
+    m_dockDialogCommunications->setMouseTracking(!showMenuBar);
     m_dockDialogClient->setMouseTracking(!showMenuBar);
     m_dockDialogGroup->setMouseTracking(!showMenuBar);
     m_dockDialogLog->setMouseTracking(!showMenuBar);
@@ -1620,6 +1650,7 @@ void MainWindow::slot_setShowMenuBar()
             menuBar()->show();
         }
         m_dockDialogAdventure->removeEventFilter(this);
+        m_dockDialogCommunications->removeEventFilter(this);
         m_dockDialogClient->removeEventFilter(this);
         m_dockDialogGroup->removeEventFilter(this);
         m_dockDialogLog->removeEventFilter(this);
@@ -1628,6 +1659,7 @@ void MainWindow::slot_setShowMenuBar()
         m_mapWindow->getCanvas()->removeEventFilter(this);
     } else {
         m_dockDialogAdventure->installEventFilter(this);
+        m_dockDialogCommunications->installEventFilter(this);
         m_dockDialogClient->installEventFilter(this);
         m_dockDialogGroup->installEventFilter(this);
         m_dockDialogLog->installEventFilter(this);

@@ -101,7 +101,7 @@ void MainWindow::setCompactLayout(const bool compact)
     }
 }
 
-std::array<QDockWidget *, 9> MainWindow::panelDocks() const
+std::array<QDockWidget *, 10> MainWindow::panelDocks() const
 {
     // Every panel that belongs in the compact layout's tab group. A new panel
     // only needs to be added here.
@@ -111,6 +111,7 @@ std::array<QDockWidget *, 9> MainWindow::panelDocks() const
             m_dockDialogDescription,
             m_dockDialogLog,
             m_dockDialogAdventure,
+            m_dockDialogCommunications,
             m_dockDialogTimers,
             m_dockDialogAsync,
             m_dockDialogRemoteEdits};
@@ -118,27 +119,7 @@ std::array<QDockWidget *, 9> MainWindow::panelDocks() const
 
 void MainWindow::adoptStrayDocksIntoCompactGroup()
 {
-    // A stored compact state predates any panel added since it was saved, and
-    // restoreState() leaves such a panel where the expanded layout had it
-    // (e.g. the right edge). Tab those into the group below the map.
-    QDockWidget *group = nullptr;
-    for (QDockWidget *const dock : panelDocks()) {
-        if (!dock->isFloating() && dockWidgetArea(dock) == Qt::BottomDockWidgetArea) {
-            group = dock;
-            break;
-        }
-    }
-    for (QDockWidget *const dock : panelDocks()) {
-        if (dock->isFloating() || dockWidgetArea(dock) == Qt::BottomDockWidgetArea) {
-            continue;
-        }
-        addDockWidget(Qt::BottomDockWidgetArea, dock);
-        if (group != nullptr) {
-            tabifyDockWidget(group, dock);
-        } else {
-            group = dock;
-        }
-    }
+    CompactLayout::tabIntoBottomGroup(*this, panelDocks());
 }
 
 void MainWindow::buildDefaultCompactLayout()

@@ -13,9 +13,12 @@
 #include "../src/map/ExitDirection.h"
 #include "../src/map/coordinate.h"
 
+#include <array>
 #include <optional>
 
 #include <QDebug>
+#include <QDockWidget>
+#include <QMainWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest/QtTest>
@@ -209,6 +212,29 @@ void TestMainWindow::findRoomsTest()
     QCOMPARE(formatDirRuns(""), std::string{});
     QCOMPARE(formatDirRuns("nneeu"), std::string{"2n2eu"});
     QCOMPARE(formatDirRuns("nenenn"), std::string{"nene2n"});
+}
+
+void TestMainWindow::compactLayoutTakesInNewPanels()
+{
+    QMainWindow window;
+    const auto makeDock = [&window](const char *const name) {
+        auto *const dock = new QDockWidget(&window);
+        dock->setObjectName(name);
+        window.addDockWidget(Qt::BottomDockWidgetArea, dock);
+        return dock;
+    };
+    auto *const first = makeDock("first");
+    auto *const second = makeDock("second");
+    window.tabifyDockWidget(first, second);
+    const QByteArray saved = window.saveState();
+
+    auto *const added = makeDock("added"); // beside the group, not in it
+    QVERIFY(window.restoreState(saved));
+    QVERIFY(!window.tabifiedDockWidgets(first).contains(added));
+
+    CompactLayout::tabIntoBottomGroup(window, std::array{first, second, added});
+    QVERIFY(window.tabifiedDockWidgets(first).contains(added));
+    QVERIFY(window.tabifiedDockWidgets(first).contains(second));
 }
 
 QTEST_MAIN(TestMainWindow)
