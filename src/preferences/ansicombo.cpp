@@ -27,22 +27,49 @@ AnsiCombo::AnsiCombo(QWidget *const parent)
     : super(parent)
 {}
 
-AnsiColor16 AnsiCombo::getAnsiCode() const
-{
-    const int idx = currentIndex();
-    const int data = currentData().toInt();
-    assert(idx == data);
+// The index of the extra entry, after "none" and the 16 colors.
+static constexpr const int CUSTOM_INDEX = 17;
 
-    const auto &item = m_map.getItemAtUiIndex(static_cast<size_t>(idx));
-    return item.color;
+NODISCARD static QPixmap makeSwatch(const QColor &color)
+{
+    QPixmap pix(20, 20);
+    pix.fill(color);
+    // Draw border
+    {
+        QPainter paint(&pix);
+        paint.setPen(Qt::black);
+        paint.drawRect(0, 0, 19, 19);
+    }
+    return pix;
 }
 
-void AnsiCombo::setAnsiCode(const AnsiColor16 ansiCode)
+AnsiColorVariant AnsiCombo::getColor() const
 {
-    const auto &item = m_map.getItem(ansiCode);
-    const int index = static_cast<int>(item.ui_index);
-    setCurrentIndex(index);
-    assert(getAnsiCode() == ansiCode);
+    const int idx = currentIndex();
+    if (idx == CUSTOM_INDEX) {
+        return m_custom;
+    }
+    return AnsiColorVariant{m_map.getItemAtUiIndex(static_cast<size_t>(idx)).color};
+}
+
+void AnsiCombo::setColor(const AnsiColorVariant &color)
+{
+    const bool custom = color.hasRGB() || (color.has256() && color.get256().color >= 16);
+    if (!custom) {
+        setCurrentIndex(static_cast<int>(m_map.getItem(toAnsiColor16(color)).ui_index));
+        return;
+    }
+
+    m_custom = color;
+    const QIcon swatch = makeSwatch(mmqt::decodeColor(color, Qt::black, false));
+    const QString name = AnsiColorTables::getColorName(color);
+    if (count() == CUSTOM_INDEX) {
+        addItem(swatch, name);
+    } else {
+        setItemIcon(CUSTOM_INDEX, swatch);
+        setItemText(CUSTOM_INDEX, name);
+    }
+    setCurrentIndex(CUSTOM_INDEX);
 }
 
 NODISCARD static AnsiCombo::AnsiItem initAnsiItem(const AnsiColorTables::Entry &tableEntry,
@@ -53,22 +80,10 @@ NODISCARD static AnsiCombo::AnsiItem initAnsiItem(const AnsiColorTables::Entry &
     // visually distinguish the two combos' "none" rows.
     const auto defColor = mode == AnsiColor16LocationEnum::Foreground ? AnsiColor16Enum::black
                                                                       : AnsiColor16Enum::white;
-    auto make_pix = [&tableEntry, defColor]() {
-        QPixmap pix(20, 20);
-        pix.fill(mmqt::toQColor(tableEntry.color.color.value_or(defColor)));
-        // Draw border
-        {
-            QPainter paint(&pix);
-            paint.setPen(Qt::black);
-            paint.drawRect(0, 0, 19, 19);
-        }
-        return pix;
-    };
-
     AnsiCombo::AnsiItem retVal;
     retVal.color = tableEntry.color;
     retVal.loc = mode;
-    retVal.picture = make_pix();
+    retVal.picture = makeSwatch(mmqt::toQColor(tableEntry.color.color.value_or(defColor)));
     retVal.description = tableEntry.description;
     return retVal;
 }
@@ -90,7 +105,7 @@ void AnsiCombo::initColours(const AnsiColor16LocationEnum change)
         add(initAnsiItem(entry, m_mode));
     }
 
-    this->setAnsiCode(AnsiColor16{});
+    this->setColor(AnsiColorVariant{});
 }
 
 AnsiCombo::AnsiColor AnsiCombo::colorFromString(const QString &colString)
@@ -121,10 +136,8 @@ void AnsiCombo::makeWidgetColoured(QWidget *const pWidget,
     // crucial call to have background filled
     pWidget->setAutoFillBackground(true);
 
-    palette.setColor(QPalette::Window,
-                     mmqt::toQColor(color.bg.color.value_or(AnsiColor16Enum::white)));
-    palette.setColor(QPalette::WindowText,
-                     mmqt::toQColor(color.fg.color.value_or(AnsiColor16Enum::black)));
+    palette.setColor(QPalette::Window, color.getBgColor());
+    palette.setColor(QPalette::WindowText, color.getFgColor());
 
     pWidget->setPalette(palette);
     pWidget->setBackgroundRole(QPalette::Window);
@@ -142,8 +155,8 @@ void AnsiCombo::makeWidgetColoured(QWidget *const pWidget,
             return labelText;
         }
 
-        const bool hasBg = color.bg.hasColor();
-        const bool hasFg = color.fg.hasColor();
+        const bool hasBg = !color.bg.hasDefaultColor();
+        const bool hasFg = !color.fg.hasDefaultColor();
 
         if (!hasFg && !hasBg) {
             return QString("none");

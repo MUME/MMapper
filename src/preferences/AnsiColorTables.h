@@ -28,22 +28,31 @@ struct NODISCARD Entry final
 
 NODISCARD const std::vector<Entry> &colorTable();
 
+// e.g. "none", "RED", "color 208 (#ff8700)" (256-color) or "#40e0d0" (24-bit)
+NODISCARD QString getColorName(const AnsiColorVariant &color);
+
 // Mirrors AnsiCombo::AnsiColor (see ansicombo.h): the decoded fg/bg/style
 // state of a single ANSI escape-sequence string.
 struct NODISCARD ParsedColor final
 {
-    AnsiColor16 bg;
-    AnsiColor16 fg;
+    // 16-color, 256-color or 24-bit, exactly as the string says.
+    AnsiColorVariant bg;
+    AnsiColorVariant fg;
     bool bold = false;
     bool italic = false;
     bool underline = false;
 
-    NODISCARD AnsiColor16Enum getBg() const { return bg.color.value_or(AnsiColor16Enum::white); }
-    NODISCARD AnsiColor16Enum getFg() const { return fg.color.value_or(AnsiColor16Enum::black); }
-    NODISCARD QColor getBgColor() const { return mmqt::toQColor(getBg()); }
-    NODISCARD QColor getFgColor() const { return mmqt::toQColor(getFg()); }
-    NODISCARD QString getBgName() const { return mmqt::toQStringUtf8(bg.to_string_view()); }
-    NODISCARD QString getFgName() const { return mmqt::toQStringUtf8(fg.to_string_view()); }
+    // The default (unset) colors are drawn as ANSI black on ANSI white.
+    NODISCARD QColor getBgColor() const
+    {
+        return mmqt::decodeColor(bg, mmqt::toQColor(AnsiColor16Enum::white), false);
+    }
+    NODISCARD QColor getFgColor() const
+    {
+        return mmqt::decodeColor(fg, mmqt::toQColor(AnsiColor16Enum::black), false);
+    }
+    NODISCARD QString getBgName() const { return getColorName(bg); }
+    NODISCARD QString getFgName() const { return getColorName(fg); }
 };
 
 // \return the decoded fg/bg/style state of an ANSI escape-sequence string
@@ -53,9 +62,9 @@ NODISCARD ParsedColor colorFromString(const QString &ansiString);
 // Builds the ANSI escape-sequence string with the leading ESC stripped (e.g.
 // "[1;32m", the same representation Configuration::ParserSettings::
 // roomNameColor/roomDescColor store) for the given fg/bg/style combination,
-// or an empty string for the default (no style at all) combination. Mirrors
-// AnsiColorDialog::slot_generateNewAnsiColor()'s getColor lambda.
-NODISCARD QString
-generateAnsiString(AnsiColor16 fg, AnsiColor16 bg, bool bold, bool italic, bool underline);
+// or an empty string for the default (no style at all) combination. 256-color and
+// 24-bit colors use semicolons, as MUME does (https://mume.org/help/ansi_codes).
+NODISCARD QString generateAnsiString(
+    AnsiColorVariant fg, AnsiColorVariant bg, bool bold, bool italic, bool underline);
 
 } // namespace AnsiColorTables

@@ -309,6 +309,29 @@ set_target_properties(
 )
 add_test(NAME TestAdventure COMMAND TestAdventure)
 
+# AnsiColor
+set(ansicolor_SRCS
+        ../src/preferences/AnsiColorDialog.cpp
+        ../src/preferences/AnsiColorDialog.h
+        ../src/preferences/AnsiColorDialog.ui
+        ../src/preferences/AnsiColorTables.cpp
+        ../src/preferences/AnsiColorTables.h
+        ../src/preferences/ansicombo.cpp
+        ../src/preferences/ansicombo.h
+        )
+set(TestAnsiColor_SRCS TestAnsiColor.cpp TestAnsiColor.h)
+add_executable(TestAnsiColor ${TestAnsiColor_SRCS} ${ansicolor_SRCS})
+add_dependencies(TestAnsiColor mm_test mm_global)
+target_link_libraries(TestAnsiColor mm_test mm_global Qt6::Widgets Qt6::Test coverage_config)
+set_target_properties(
+        TestAnsiColor PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        COMPILE_FLAGS "${WARNING_FLAGS}"
+)
+add_test(NAME TestAnsiColor COMMAND TestAnsiColor)
+
 # AutoLogger
 set(autologger_test
         ../src/logger/LogCleanup.cpp

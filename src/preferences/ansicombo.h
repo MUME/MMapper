@@ -87,6 +87,8 @@ private:
     // There's not really a good default value for this.
     AnsiColor16LocationEnum m_mode = AnsiColor16LocationEnum::Foreground;
     FlatMap m_map;
+    // A 256-color or 24-bit color, shown as an extra entry below the 16 colors.
+    AnsiColorVariant m_custom;
 
 public:
     static void makeWidgetColoured(QWidget *, const QString &ansiColor, bool changeText = true);
@@ -98,8 +100,8 @@ public:
 
     NODISCARD AnsiColor16LocationEnum getMode() const { return m_mode; }
 
-    NODISCARD AnsiColor16 getAnsiCode() const;
-    void setAnsiCode(AnsiColor16);
+    NODISCARD AnsiColorVariant getColor() const;
+    void setColor(const AnsiColorVariant &color);
 
     // Alias (rather than a separate struct with the same fields) so callers
     // can keep using AnsiCombo::AnsiColor's members directly; the definition

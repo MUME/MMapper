@@ -235,7 +235,7 @@ void DescriptionWidget::updateRoom(const RoomHandle &r)
 
     auto toColor = [](const QString &str) -> QColor {
         AnsiCombo::AnsiColor color = AnsiCombo::colorFromString(str);
-        if (color.fg.hasColor()) {
+        if (!color.fg.hasDefaultColor()) {
             return color.getFgColor();
         } else {
             return getConfig().integratedClient.foregroundColor;

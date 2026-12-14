@@ -12,6 +12,8 @@
 
 #include <QDialog>
 
+class AnsiCombo;
+
 namespace Ui {
 class AnsiColorDialog;
 }
@@ -39,6 +41,7 @@ public:
 
 private:
     void ansiComboChange();
+    void pickRgb(AnsiCombo &combo);
 
 public slots:
     void slot_ansiComboChange();
