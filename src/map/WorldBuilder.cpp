@@ -75,55 +75,6 @@ SanitizerChanges WorldBuilder::sanitize(ProgressCounter &counter,
         return roomMap;
     });
 
-    auto checkAndRepairExits = [&input, &lookupTable](ExternalRawRoom &r,
-                                                      const ExitDirEnum dir,
-                                                      const InOutEnum mode,
-                                                      size_t &addedMissing,
-                                                      size_t &removedInvalid) {
-        const auto rev = opposite(dir);
-        const auto otherMode = opposite(mode);
-
-        auto &exit = r.exits[dir];
-        auto &set = getInOut(exit, mode);
-
-        ExternalRoomIdSet remove_set;
-        for (const ExternalRoomId otherId : set) {
-            if (!lookupTable.contains(otherId)) {
-                // Note: Can't modify the set we're iterating.
-                remove_set.insert(otherId);
-                continue;
-            }
-
-            const auto idx = lookupTable.at(otherId);
-            ExternalRawRoom &other = input.at(idx);
-            assert(other.id == otherId);
-
-            auto &otherEx = other.exits[rev];
-            auto &otherSet = getInOut(otherEx, otherMode);
-
-            if (otherSet.contains(r.id)) {
-                continue;
-            }
-
-            // NOTE: It's always safe to modify the other set, even if it's the same room,
-            // because it's the opposite in/out of the one we're iterating.
-            //
-            // This pedantic assertion will never fire.
-            assert(std::addressof(set) != std::addressof(otherSet));
-
-            otherSet.insert(r.id);
-            ++addedMissing;
-        }
-
-        if (!remove_set.empty()) {
-            for (const ExternalRoomId other : remove_set) {
-                assert(set.contains(other));
-                set.erase(other);
-                ++removedInvalid;
-            }
-        }
-    };
-
     struct NODISCARD CoordSet final : public std::unordered_set<Coordinate>
     {
         NODISCARD bool contains(const Coordinate c) const { return find(c) != end(); }
@@ -499,17 +450,19 @@ static ChangeList buildChangelist(ProgressCounter &pc,
                                   const SanitizerChanges &sanitizeOutput)
 {
     std::map<RoomId, RoomNote> notes;
-    pc.increaseTotalStepsBy(sanitizeOutput.removedDoors.size());
+    pc.setNewTask(ProgressMsg{"applying removed door names"}, sanitizeOutput.removedDoors.size());
     for (const auto &x : sanitizeOutput.removedDoors) {
         if (x.name.empty()) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
 
         const auto room = base.findRoomHandle(x.room);
         if (!room) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
 
         const auto name = std::invoke([&x]() -> std::string_view {
@@ -520,7 +473,8 @@ static ChangeList buildChangelist(ProgressCounter &pc,
 
         if (name.empty()) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
 
         const RoomNote before = std::invoke([&notes, &room]() -> RoomNote {
@@ -546,26 +500,27 @@ static ChangeList buildChangelist(ProgressCounter &pc,
     }
 
     std::map<RoomId, Coordinate> movedRooms;
-    pc.increaseTotalStepsBy(sanitizeOutput.movedRooms.size());
+    pc.setNewTask(ProgressMsg{"repairing room coordinates"}, sanitizeOutput.movedRooms.size());
     for (const MovedRoom &x : sanitizeOutput.movedRooms) {
         const auto room = base.findRoomHandle(x.room);
         if (!room) {
             assert(false);
-            continue;
+            pc.step();
+            continue; // NOLINT (only unreachable in debug build)
         }
         movedRooms[room.getId()] = x.original;
         pc.step();
     }
 
     ChangeList changes;
-    pc.increaseTotalStepsBy(notes.size());
+    pc.setNewTask(ProgressMsg{"applying room notes"}, notes.size());
     for (const auto &kv : notes) {
         changes.add(
             room_change_types::ModifyRoomFlags{kv.first, kv.second, FlagModifyModeEnum::ASSIGN});
         pc.step();
     }
 
-    pc.increaseTotalStepsBy(movedRooms.size());
+    pc.setNewTask(ProgressMsg{"moving rooms"}, movedRooms.size());
     for (const auto &kv : movedRooms) {
         changes.add(room_change_types::TryMoveCloseTo{kv.first, kv.second});
         pc.step();

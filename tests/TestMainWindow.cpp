@@ -180,7 +180,7 @@ void TestMainWindow::findRoomsTest()
     QTreeWidget treeWidget;
     treeWidget.setColumnCount(3);
 
-    auto add = [&](const char *id, const std::optional<int> steps, const double cost) {
+    auto add = [&treeWidget](const char *id, const std::optional<int> steps, const double cost) {
         auto *item = new FindRoomTreeWidgetItem(&treeWidget);
         item->setText(0, id);
         item->setSteps(steps, cost);
@@ -190,7 +190,7 @@ void TestMainWindow::findRoomsTest()
     add("100", std::nullopt, 0.0);
     add("7", 2, 3.0); // same steps as "2", cheaper
 
-    auto ids = [&]() {
+    auto ids = [&treeWidget]() {
         QStringList out;
         for (int i = 0; i < treeWidget.topLevelItemCount(); ++i) {
             out << treeWidget.topLevelItem(i)->text(0);

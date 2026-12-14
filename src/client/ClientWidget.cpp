@@ -227,7 +227,9 @@ void ClientWidget::initTouchInputStrip()
 
     InputWidget &inputWidget = getInput().getInputWidget();
     static constexpr int TOUCH_BUTTON_SIZE = 44; // logical px; the usual finger target
-    const auto addButton = [&](const QString &text, const QString &toolTip, auto &&onClicked) {
+    const auto addButton = [&inputWidget, &strip, &stripLayout](const QString &text,
+                                                                const QString &toolTip,
+                                                                auto &&onClicked) {
         auto *const button = new QToolButton(strip);
         button->setText(text);
         button->setToolTip(toolTip);
