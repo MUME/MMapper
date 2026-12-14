@@ -210,7 +210,7 @@ void ClientPage::updateFontAndColors()
     // The default (unset) ANSI foreground is drawn in the client's text color.
     const auto echo = AnsiCombo::colorFromString(settings.commandEchoColor);
     QPixmap echoPix(16, 16);
-    echoPix.fill(echo.fg.color.has_value() ? echo.getFgColor() : settings.foregroundColor);
+    echoPix.fill(echo.fg.hasDefaultColor() ? settings.foregroundColor : echo.getFgColor());
     ui->commandEchoColorPushButton->setIcon(QIcon(echoPix));
     ui->commandEchoColorPushButton->setToolTip(settings.commandEchoColor);
 

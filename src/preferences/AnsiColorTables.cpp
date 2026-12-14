@@ -41,6 +41,20 @@ const std::vector<Entry> &colorTable()
     return table;
 }
 
+QString getColorName(const AnsiColorVariant &color)
+{
+    if (color.hasRGB()) {
+        return mmqt::decodeColor(color.getRGB()).name();
+    }
+    if (color.has256() && color.get256().color >= 16) {
+        return QStringLiteral("color %1 (%2)")
+            .arg(static_cast<int>(color.get256().color))
+            .arg(mmqt::decodeColor(color.get256(), false).name());
+    }
+    const AnsiColor16 c = toAnsiColor16(color);
+    return mmqt::toQStringUtf8(c.isDefault() ? "none" : c.to_string_view());
+}
+
 ParsedColor colorFromString(const QString &colString)
 {
     // No need to proceed if the color is empty
@@ -73,24 +87,24 @@ ParsedColor colorFromString(const QString &colString)
     const RawAnsi raw = state.getRawAnsi();
 
     ParsedColor color;
-    color.fg = toAnsiColor16(raw.fg);
-    color.bg = toAnsiColor16(raw.bg);
+    color.fg = raw.fg;
+    color.bg = raw.bg;
     color.bold = raw.hasBold();
     color.italic = raw.hasItalic();
     color.underline = raw.hasUnderline();
     return color;
 }
 
-QString generateAnsiString(const AnsiColor16 fg,
-                           const AnsiColor16 bg,
+QString generateAnsiString(const AnsiColorVariant fg,
+                           const AnsiColorVariant bg,
                            const bool bold,
                            const bool italic,
                            const bool underline)
 {
     RawAnsi raw;
 
-    raw.fg = AnsiColorVariant{fg};
-    raw.bg = AnsiColorVariant{bg};
+    raw.fg = fg;
+    raw.bg = bg;
 
     if (bold) {
         raw.setBold();
@@ -106,7 +120,9 @@ QString generateAnsiString(const AnsiColor16 fg,
         return "";
     }
 
-    const AnsiString s = ansi_string(ANSI_COLOR_SUPPORT_HI, raw);
+    const AnsiString s = ansi_string(ANSI_COLOR_SUPPORT_HI | ANSI_COLOR_SUPPORT_256
+                                         | ANSI_COLOR_SUPPORT_RGB,
+                                     raw);
     if (s.isEmpty()) {
         return "";
     }
