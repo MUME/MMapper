@@ -436,9 +436,7 @@ MainWindow::MainWindow()
     setupMenuBar();
     setupStatusBar();
 
-    // Panels may go on any side and be split side by side or stacked within
-    // a side (AllowNestedDocks), not only tabbed together.
-    setDockOptions(AnimatedDocks | AllowTabbedDocks | AllowNestedDocks);
+    setDockOptions(CompactLayout::dockOptions(false));
 
     setCorner(Qt::TopLeftCorner, Qt::TopDockWidgetArea);
     setCorner(Qt::BottomLeftCorner, Qt::BottomDockWidgetArea);
