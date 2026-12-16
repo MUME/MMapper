@@ -196,7 +196,6 @@ MainWindow::MainWindow()
     std::invoke([this] {
         auto *const dock = new QDockWidget(tr("Log Panel"), this);
         dock->setObjectName("DockWidgetLog");
-        dock->setAllowedAreas(Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
         dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetClosable);
         dock->toggleViewAction()->setShortcut(tr("Ctrl+L"));
@@ -218,7 +217,6 @@ MainWindow::MainWindow()
         auto *const w = new GroupWidget(m_groupManager, m_mapData, this);
         auto *const dock = new QDockWidget(tr("Group Panel"), this);
         dock->setObjectName("DockWidgetGroup");
-        dock->setAllowedAreas(Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
         dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetClosable);
         addDockWidget(Qt::TopDockWidgetArea, dock);
@@ -246,7 +244,6 @@ MainWindow::MainWindow()
         auto *const w = new RoomWidget(deref(m_roomManager), this);
         auto *const dock = new QDockWidget(tr("Room Panel"), this);
         dock->setObjectName("DockWidgetRoom");
-        dock->setAllowedAreas(Qt::TopDockWidgetArea | Qt::BottomDockWidgetArea);
         dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetClosable);
         addDockWidget(Qt::BottomDockWidgetArea, dock);
@@ -273,7 +270,6 @@ MainWindow::MainWindow()
         auto *const w = new AdventureWidget(deref(adv), this);
         auto *const dock = new QDockWidget(tr("Adventure Panel"), this);
         dock->setObjectName("DockWidgetGameConsole");
-        dock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
         dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetMovable);
         addDockWidget(Qt::BottomDockWidgetArea, dock);
@@ -301,7 +297,6 @@ MainWindow::MainWindow()
         });
         auto *const dock = new QDockWidget(tr("Communications Panel"), this);
         dock->setObjectName("DockWidgetCommunications");
-        dock->setAllowedAreas(Qt::AllDockWidgetAreas);
         dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetMovable);
         addDockWidget(Qt::BottomDockWidgetArea, dock);
@@ -316,7 +311,6 @@ MainWindow::MainWindow()
         auto *const w = new DescriptionWidget(deref(m_mediaLibrary), this);
         auto *const dock = new QDockWidget(tr("Description Panel"), this);
         dock->setObjectName("DockWidgetDescription");
-        dock->setAllowedAreas(Qt::AllDockWidgetAreas);
         dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetClosable);
         addDockWidget(Qt::RightDockWidgetArea, dock);
@@ -350,7 +344,6 @@ MainWindow::MainWindow()
         auto *const w = new TasksPanel{*this};
         auto *const dock = new QDockWidget(tr("Tasks Panel"), this);
         dock->setObjectName("DockWidgetTasks");
-        dock->setAllowedAreas(Qt::BottomDockWidgetArea | Qt::TopDockWidgetArea);
         dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetMovable);
         addDockWidget(Qt::BottomDockWidgetArea, dock);
@@ -366,7 +359,6 @@ MainWindow::MainWindow()
         auto *const w = new RemoteEditPanel{deref(m_remoteEdit), this};
         auto *const dock = new QDockWidget(tr("Remote Edits Panel"), this);
         dock->setObjectName("DockWidgetRemoteEdits");
-        dock->setAllowedAreas(Qt::AllDockWidgetAreas);
         dock->setFeatures(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetMovable);
         addDockWidget(Qt::RightDockWidgetArea, dock);
@@ -428,7 +420,6 @@ MainWindow::MainWindow()
 
         auto *const dock = new QDockWidget("Client Panel", this);
         dock->setObjectName("DockWidgetClient");
-        dock->setAllowedAreas(Qt::AllDockWidgetAreas);
         dock->setFeatures(QDockWidget::DockWidgetMovable | QDockWidget::DockWidgetFloatable
                           | QDockWidget::DockWidgetClosable);
         addDockWidget(Qt::RightDockWidgetArea, timers); // caution: this is different
@@ -444,6 +435,10 @@ MainWindow::MainWindow()
     setupToolBars();
     setupMenuBar();
     setupStatusBar();
+
+    // Panels may go on any side and be split side by side or stacked within
+    // a side (AllowNestedDocks), not only tabbed together.
+    setDockOptions(AnimatedDocks | AllowTabbedDocks | AllowNestedDocks);
 
     setCorner(Qt::TopLeftCorner, Qt::TopDockWidgetArea);
     setCorner(Qt::BottomLeftCorner, Qt::BottomDockWidgetArea);
