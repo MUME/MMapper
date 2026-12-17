@@ -1,3 +1,38 @@
+## MMapper 26.12.0 (December 17, 2026)
+
+### New Features:
+* **Seasonal Map Artwork:** The map now shows seasonal tilesets (Spring, Summer, Autumn, Winter) with a smooth GPU crossfade, with the original tileset still available as an option. Seasons are chosen automatically from the MUME clock, or selected manually in Preferences → Graphics.
+* **Communications Panel:** A new side panel collects MUME's channels (tells, says, narrates, ...) into per-channel tabs, with unread counts, per-channel filters and color schemes, and a combined "All" tab. Thanks Brandish!
+* **Remote Edit Drafts:** Remote edits are now saved as drafts, so a crash or dropped connection never loses your text. An unsent draft can be restored or discarded later, and an edit interrupted by a disconnect can be continued on reconnect. The Remote Edits Panel hosts the editors in tabs.
+* **24-bit and 256-color ANSI Colors:** The ANSI color dialog now offers RGB pickers for foreground and background, and preserves 24-bit and 256-color colors when editing instead of reducing everything to 16 basic colors.
+* **Small Window and Touch Support:** The interface can now run in a compact layout for small screens and touch devices, with a larger status-bar menu, tabbed docks, tap-to-pan, pinch zoom, and touch-friendly Find Rooms and Preferences controls.
+* **Find Rooms Route Display:** The Find Rooms dialog shows each result's distance and a copyable route (`2n3eu`) relative to the room the search started from.
+* **Window Menu:** A new Window menu holds layout, side panel and toolbars controls.
+* **Faster Map Loading:** Map loading is significantly faster, especially in Debug builds, with no change to the loaded map data.
+* **Runtime Glyph Atlas:** The map font is now rendered on demand, supporting any installed font with full Unicode text, kerning, ligatures, color emoji and font fallback, with configurable family and point size.
+* **Improved Remote Editing:** UTF-8 is now the default encoding, with GMCP `MUME.Client.Edit` size limits and allowed-range validation, disallowed-character highlighting, transliteration, and a byte-capacity indicator.
+* **`_set weather` and `_set fog`:** Set fog or weather directly from the client command line.
+* **Clickable Links:** MUME's link tags and detected URLs are now rendered as clickable links, drawn in the surrounding font, with the target shown on hover. Thanks Dain!
+* **MNES Support:** The proxy now forwards the NEW-ENVIRON Telnet option, so MUME learns the client's advertised character encoding, color support (MTTS) and clickable OSC 8 hyperlinks. Thanks Dain!
+* **Command Echo Color:** The color of the command echo in the client output is now configurable in Preferences. Thanks Dain!
+
+### Bug Fixes:
+* **Shutdown Crash:** Fixed a heap-use-after-free on shutdown after an async save.
+* **`_dirs` Assertion:** Fixed a crash when the current room matches the `_dirs` pattern.
+* **Weather Particles:** Fixed a crash when high precipitation settings are used.
+* **Menu Shortcuts:** Fixed an issue where menu shortcuts stopped working while the menu bar was hidden.
+* **Client Output:** Rewrote the client output renderer: prompts redrawn with a bare carriage return now overwrite instead of piling up, split escape sequences and split UTF-8 characters are held back across chunks, long lines wrap by pixel width, MUD output is no longer transliterated, and the client input gains focus when the client output is clicked. Thanks Dain!
+* **Find Rooms:** Background searches now update safely, and results show a note once you move so you can re-search.
+* **Remote Edit Drafts:** Fixed drafts not round-tripping on Windows.
+* **Atmos and Shaders:** Fixed GLSL shader compilation errors on non-C locales and improved the atmosphere shader for Intel GPUs.
+* **AutoLogger:** Fixed log deletion and cleanup sorting bugs.
+* **GMCP JSON:** Skipped number parsing for non-numeric GMCP JSON.
+* **Small Screens:** Dialogs whose preferred size exceeds the screen now open maximized.
+
+### Changes & Under the Hood:
+* **Build:** Migrated to the C++20 compiler; OpenGL prober refactored and GL3.3 compatibility removed; the AppImage is now built against Qt from the install-qt-action instead of KDE Neon; the Web app (wasm) is built without Asyncify; WASM now streams seasonal tilesets.
+* **UI:** Panel logic was separated from widgets so it can be unit tested.
+
 ## MMapper 26.06.0 (June 5, 2026)
 
 ### New Features:

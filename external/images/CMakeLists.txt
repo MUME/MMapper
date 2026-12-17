@@ -30,7 +30,7 @@ else()
 
     # Download images from Git repository
     else()
-        set(IMAGES_TAG "ad6d94e5a82729e438135b38ace7ab4cb7358e51") # Git tag or commit for the image resources.
+        set(IMAGES_TAG "v26.12.0") # Git tag or commit for the image resources.
 
         include(ExternalProject)
         ExternalProject_Add(images_repo
