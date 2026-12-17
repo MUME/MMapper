@@ -67,13 +67,16 @@ void TestAnsiColor::testRgbPicker()
             return initial;
         };
 
+    auto &client = setConfig().integratedClient;
+    client.foregroundColor = QColor(Qt::black);
+    client.backgroundColor = QColor(40, 50, 60);
     AnsiColorDialog dialog{"", nullptr};
 
-    // The picker starts from the color on screen, but not from black, where its color
-    // field could only give black. Accepting it unchanged changes nothing.
+    // The picker starts from the color on screen (the client's, when unset), but not from
+    // black, where its color field could only give black. Accepting it unchanged changes
+    // nothing.
     QCOMPARE(pick(dialog, "foregroundRgbButton", std::nullopt), QColor(254, 254, 254));
-    QCOMPARE(pick(dialog, "backgroundRgbButton", std::nullopt),
-             mmqt::toQColor(AnsiColor16Enum::white));
+    QCOMPARE(pick(dialog, "backgroundRgbButton", std::nullopt), QColor(40, 50, 60));
     QCOMPARE(dialog.getAnsiString(), QString{});
 
     std::ignore = pick(dialog, "foregroundRgbButton", QColor(Qt::white));
@@ -118,6 +121,14 @@ void TestAnsiColor::testSampleMatchesClient()
     QCOMPARE(sample.font().pointSize(), 23);
     QCOMPARE(sample.palette().color(QPalette::Window), QColor(1, 2, 3));
     QCOMPARE(sample.palette().color(QPalette::WindowText), QColor(4, 5, 6));
+
+    // The "default" rows' swatches show the same client colors.
+    const auto swatchColor = [&dialog](const char *const name) {
+        const AnsiCombo &combo = deref(dialog.findChild<AnsiCombo *>(name));
+        return combo.itemIcon(0).pixmap(16, 16).toImage().pixelColor(8, 8);
+    };
+    QCOMPARE(swatchColor("foregroundAnsiCombo"), QColor(4, 5, 6));
+    QCOMPARE(swatchColor("backgroundAnsiCombo"), QColor(1, 2, 3));
 
     const AnsiColorDialog red{"[31m", nullptr};
     const QLabel &redSample = deref(red.findChild<QLabel *>("exampleLabel"));
