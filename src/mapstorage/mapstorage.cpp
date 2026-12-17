@@ -150,6 +150,10 @@ public:
             throw io::IOException("read corrupt data");
         case QDataStream::WriteFailed:
             throw io::IOException("write failed");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+        case QDataStream::SizeLimitExceeded:
+            throw io::IOException("size limit exceeded");
+#endif
         default:
             throw io::IOException("stream is not ok");
         }

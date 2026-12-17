@@ -298,22 +298,17 @@ QAction *RemoteEditWidget::findActionForKey(const QKeyEvent &key) const
 
 bool RemoteEditWidget::eventFilter(QObject *const obj, QEvent *const event)
 {
-    switch (event->type()) {
-    case QEvent::ShortcutOverride:
+    if (event->type() == QEvent::ShortcutOverride) {
         if (findActionForKey(*checked_dynamic_downcast<QKeyEvent *>(event)) != nullptr) {
             event->accept();
             return false;
         }
-        break;
-    case QEvent::KeyPress:
+    } else if (event->type() == QEvent::KeyPress) {
         if (QAction *const action = findActionForKey(
                 *checked_dynamic_downcast<QKeyEvent *>(event))) {
             action->trigger();
             return true;
         }
-        break;
-    default:
-        break;
     }
     return QWidget::eventFilter(obj, event);
 }

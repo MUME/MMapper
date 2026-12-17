@@ -109,7 +109,7 @@ void MapCanvasWindow::handleGlInitFailed(const QString &reason)
     }
 }
 
-void MapCanvasWindow::handleGlFatalError(const QString &message)
+[[noreturn]] void MapCanvasWindow::handleGlFatalError(const QString &message)
 {
     QMessageBox box;
     box.setWindowTitle("Fatal OpenGL error");

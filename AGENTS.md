@@ -4,6 +4,7 @@
 
 1.  **Environment:** All builds **must** be performed on a **Linux** system.
 2.  **Code Style:** All commits **must** strictly adhere to the project's `clang-format` configuration.
+3.  **Warnings:** Changes **must not** add compiler or CMake warnings. Fix any that a change introduces before committing.
 
 ---
 
