@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2024 The MMapper Authors
 
+#include "macros.h"
+
 #include <functional>
 #include <memory>
 
@@ -13,7 +15,9 @@ class QFont;
 class QMenu;
 class QMessageBox;
 class QObject;
+class QPixmap;
 class QPoint;
+class QPushButton;
 class QWidget;
 class QString;
 
@@ -50,4 +54,8 @@ extern QColorDialog &showColorDialog(QWidget *parent,
                                      const QColor &initial,
                                      const QString &title,
                                      std::function<void(const QColor &)> onAccepted);
+// A small rounded square that shows a color, e.g. for a combo box entry.
+NODISCARD extern QPixmap makeColorSwatch(const QColor &color);
+// Makes a button without text look like a filled swatch of the color.
+extern void setButtonColor(QPushButton &button, const QColor &color);
 } // namespace mmqt
