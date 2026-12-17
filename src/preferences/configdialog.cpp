@@ -112,6 +112,16 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
     addPage(communicationsPanelPage, tr("Communications Panel"), ":/icons/terminal.png");
     m_communicationsPanelPage = m_pages.last().container;
 
+    // Scrolling the pages must not change a combo box, spin box or slider
+    // that happens to pass under the pointer; see eventFilter().
+    for (QWidget *const w : ui->scrollAreaWidgetContents->findChildren<QWidget *>()) {
+        if (qobject_cast<QComboBox *>(w) || qobject_cast<QAbstractSpinBox *>(w)
+            || qobject_cast<QSlider *>(w)) {
+            w->setFocusPolicy(Qt::StrongFocus);
+            w->installEventFilter(this);
+        }
+    }
+
     connect(ui->backToTopBtn, &QPushButton::clicked, this, [this]() {
         if (!m_pages.isEmpty()) {
             ui->contentsWidget->setCurrentItem(m_pages.first().item);
@@ -195,6 +205,19 @@ void ConfigDialog::showEvent(QShowEvent *const event)
     // Populate the preference pages from config each time the widget is shown
     emit sig_loadConfig();
     event->accept();
+}
+
+bool ConfigDialog::eventFilter(QObject *const watched, QEvent *const event)
+{
+    // A wheel over an unfocused control scrolls the pages instead; once the
+    // control has been clicked or tabbed into, the wheel changes it as usual.
+    if (event->type() == QEvent::Wheel) {
+        if (auto *const w = qobject_cast<QWidget *>(watched); w != nullptr && !w->hasFocus()) {
+            QCoreApplication::sendEvent(ui->pagesScrollArea->viewport(), event);
+            return true;
+        }
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void ConfigDialog::setCompactLayout(const bool compact)
