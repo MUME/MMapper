@@ -62,7 +62,7 @@ using namespace char_consts;
 
 namespace { // anonymous
 constexpr auto green = getRawAnsi(AnsiColor16Enum::green);
-constexpr auto red = getRawAnsi(AnsiColor16Enum::red);
+MAYBE_UNUSED constexpr auto red = getRawAnsi(AnsiColor16Enum::red);
 constexpr auto yellow = getRawAnsi(AnsiColor16Enum::yellow);
 } // namespace
 

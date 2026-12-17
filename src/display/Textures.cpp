@@ -279,16 +279,6 @@ static void loadPixmapArray(texture_array<E> &textures)
     }
 }
 
-template<RoadTagEnum Tag>
-static void loadPixmapArray(road_texture_array<Tag> &textures)
-{
-    const auto N = textures.size();
-    for (size_t i = 0u; i < N; ++i) {
-        const auto x = TaggedRoadIndex<Tag>{static_cast<RoadIndexMaskEnum>(i)};
-        textures[x] = loadTexture(getPixmapFilename(x));
-    }
-}
-
 // Terrain, road and trail tiles are the only seasonal textures.
 // Calls fn(path, originalPath) in array layer order: terrain, then roads, then trails, each in
 // index order. This must match combine(terrain, road, trail) in initTextures().

@@ -85,17 +85,12 @@ void AudioManager::onAreaChanged(const RoomArea &area)
 
 bool AudioManager::eventFilter(QObject *const obj, QEvent *const event)
 {
-    switch (event->type()) {
-    case QEvent::KeyPress:
-    case QEvent::MouseButtonPress:
-    case QEvent::TouchBegin:
+    const QEvent::Type type = event->type();
+    if (type == QEvent::KeyPress || type == QEvent::MouseButtonPress || type == QEvent::TouchBegin) {
         if (!getConfig().audio.isUnlocked()) {
             setConfig().audio.setUnlocked();
         }
         QCoreApplication::instance()->removeEventFilter(this);
-        break;
-    default:
-        break;
     }
     return QObject::eventFilter(obj, event);
 }

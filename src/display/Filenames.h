@@ -3,16 +3,13 @@
 // Copyright (C) 2019 The MMapper Authors
 // Author: Nils Schimmelmann <nschimme@gmail.com> (Jahara)
 
+#include "../clock/mumemoment.h"
 #include "../global/macros.h"
 #include "../group/mmapper2character.h"
 #include "../map/mmapper2room.h"
 #include "RoadIndex.h"
 
-#include <cstdint>
-
 #include <QString>
-
-enum class MumeSeasonEnum : uint8_t; // see clock/mumemoment.h
 
 NODISCARD extern QString getAssetsPath();
 

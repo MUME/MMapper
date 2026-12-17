@@ -83,7 +83,7 @@ private slots:
     // signals; see the comments on sig_glInitFailed/sig_glFatalError in
     // mapcanvas.h.
     void handleGlInitFailed(const QString &reason);
-    void handleGlFatalError(const QString &message);
+    [[noreturn]] void handleGlFatalError(const QString &message);
 
 public:
     void shuttingDown();
