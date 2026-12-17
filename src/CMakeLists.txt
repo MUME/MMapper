@@ -921,9 +921,9 @@ list(FILTER mmapper_global_SRCS INCLUDE REGEX "global/")
 list(FILTER mmapper_SRCS EXCLUDE REGEX "map/")
 list(FILTER mmapper_SRCS EXCLUDE REGEX "global/")
 
-message("mmapper_SRCS=[${mmapper_SRCS}]")
-message("mmapper_global_SRCS=[${mmapper_global_SRCS}]")
-message("mmapper_map_SRCS=[${mmapper_map_SRCS}]")
+message(VERBOSE "mmapper_SRCS=[${mmapper_SRCS}]")
+message(VERBOSE "mmapper_global_SRCS=[${mmapper_global_SRCS}]")
+message(VERBOSE "mmapper_map_SRCS=[${mmapper_map_SRCS}]")
 
 add_library(mm_global STATIC ${mmapper_global_SRCS})
 add_library(mm_map STATIC ${mmapper_map_SRCS})
