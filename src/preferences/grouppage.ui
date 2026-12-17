@@ -55,17 +55,23 @@
         </property>
        </widget>
       </item>
-      <item row="0" column="2">
+      <item row="0" column="2" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="yourColorPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Your color</string>
         </property>
        </widget>
       </item>
-      <item row="1" column="2">
+      <item row="1" column="2" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="npcOverrideColorPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Override NPC color</string>
         </property>
        </widget>
       </item>

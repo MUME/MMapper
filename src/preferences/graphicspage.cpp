@@ -20,9 +20,7 @@
 
 static void setIconColor(QPushButton *const button, const XNamedColor &namedColor)
 {
-    QPixmap bgPix(16, 16);
-    bgPix.fill(namedColor.getColor().getQColor());
-    button->setIcon(QIcon(bgPix));
+    mmqt::setButtonColor(deref(button), namedColor.getColor().getQColor());
 }
 
 GraphicsPage::GraphicsPage(QWidget *parent)

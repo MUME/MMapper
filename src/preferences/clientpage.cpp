@@ -199,20 +199,13 @@ void ClientPage::updateFontAndColors()
     ui->fontPushButton->setText(
         QString("%1 %2, %3").arg(fi.family()).arg(fi.styleName()).arg(fi.pointSize()));
 
-    QPixmap fgPix(16, 16);
-    fgPix.fill(settings.foregroundColor);
-    ui->fgColorPushButton->setIcon(QIcon(fgPix));
-
-    QPixmap bgPix(16, 16);
-    bgPix.fill(settings.backgroundColor);
-    ui->bgColorPushButton->setIcon(QIcon(bgPix));
+    mmqt::setButtonColor(deref(ui->fgColorPushButton), settings.foregroundColor);
+    mmqt::setButtonColor(deref(ui->bgColorPushButton), settings.backgroundColor);
 
     // The default (unset) ANSI foreground is drawn in the client's text color.
     const auto echo = AnsiCombo::colorFromString(settings.commandEchoColor);
-    QPixmap echoPix(16, 16);
-    echoPix.fill(echo.fg.hasDefaultColor() ? settings.foregroundColor : echo.getFgColor());
-    ui->commandEchoColorPushButton->setIcon(QIcon(echoPix));
-    ui->commandEchoColorPushButton->setToolTip(settings.commandEchoColor);
+    mmqt::setButtonColor(deref(ui->commandEchoColorPushButton),
+                         echo.fg.hasDefaultColor() ? settings.foregroundColor : echo.getFgColor());
 
     QPalette palette = ui->exampleLabel->palette();
     ui->exampleLabel->setAutoFillBackground(true);

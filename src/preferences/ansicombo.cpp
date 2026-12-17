@@ -8,6 +8,7 @@
 #include "../configuration/configuration.h"
 #include "../global/AnsiTextUtils.h"
 #include "../global/TextUtils.h"
+#include "../global/window_utils.h"
 
 #include <cassert>
 #include <memory>
@@ -31,19 +32,6 @@ AnsiCombo::AnsiCombo(QWidget *const parent)
 // The index of the extra entry, after "default" and the 16 colors.
 static constexpr const int CUSTOM_INDEX = 17;
 
-NODISCARD static QPixmap makeSwatch(const QColor &color)
-{
-    QPixmap pix(20, 20);
-    pix.fill(color);
-    // Draw border
-    {
-        QPainter paint(&pix);
-        paint.setPen(Qt::black);
-        paint.drawRect(0, 0, 19, 19);
-    }
-    return pix;
-}
-
 AnsiColorVariant AnsiCombo::getColor() const
 {
     const int idx = currentIndex();
@@ -62,7 +50,7 @@ void AnsiCombo::setColor(const AnsiColorVariant &color)
     }
 
     m_custom = color;
-    const QIcon swatch = makeSwatch(mmqt::decodeColor(color, Qt::black, false));
+    const QIcon swatch = mmqt::makeColorSwatch(mmqt::decodeColor(color, Qt::black, false));
     const QString name = AnsiColorTables::getColorName(color);
     if (count() == CUSTOM_INDEX) {
         addItem(swatch, name);
@@ -84,7 +72,8 @@ NODISCARD static AnsiCombo::AnsiItem initAnsiItem(const AnsiColorTables::Entry &
     AnsiCombo::AnsiItem retVal;
     retVal.color = tableEntry.color;
     retVal.loc = mode;
-    retVal.picture = makeSwatch(mmqt::toQColor(tableEntry.color.color.value_or(defColor)));
+    retVal.picture = mmqt::makeColorSwatch(
+        mmqt::toQColor(tableEntry.color.color.value_or(defColor)));
     retVal.description = tableEntry.description;
     return retVal;
 }

@@ -4,12 +4,12 @@
 #include "grouppage.h"
 
 #include "../configuration/configuration.h"
+#include "../global/utils.h"
 #include "../global/window_utils.h"
 #include "ui_grouppage.h"
 
 #include <QCheckBox>
 #include <QColor>
-#include <QPixmap>
 #include <QPushButton>
 
 GroupPage::GroupPage(QWidget *const parent)
@@ -50,14 +50,10 @@ void GroupPage::slot_loadConfig()
 {
     const auto &settings = getConfig().groupManager;
 
-    QPixmap yourPix(16, 16);
-    yourPix.fill(settings.color);
-    ui->yourColorPushButton->setIcon(QIcon(yourPix));
+    mmqt::setButtonColor(deref(ui->yourColorPushButton), settings.color);
 
     ui->npcOverrideColorCheckBox->setChecked(settings.npcColorOverride);
-    QPixmap npcOverridePix(16, 16);
-    npcOverridePix.fill(settings.npcColor);
-    ui->npcOverrideColorPushButton->setIcon(QIcon(npcOverridePix));
+    mmqt::setButtonColor(deref(ui->npcOverrideColorPushButton), settings.npcColor);
 
     ui->npcSortBottomCheckbox->setChecked(settings.npcSortBottom);
     ui->npcHideCheckbox->setChecked(settings.npcHide);
