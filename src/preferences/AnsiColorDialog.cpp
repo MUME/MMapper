@@ -69,11 +69,12 @@ AnsiColorDialog::AnsiColorDialog(const QString &ansiString, QWidget *parent)
 
 void AnsiColorDialog::pickRgb(AnsiCombo &combo)
 {
-    // Start from the combo's swatch: an unset color's is black (text) or white (background).
-    const AnsiColor16Enum unset = combo.getMode() == AnsiColor16LocationEnum::Foreground
-                                      ? AnsiColor16Enum::black
-                                      : AnsiColor16Enum::white;
-    QColor current = mmqt::decodeColor(combo.getColor(), mmqt::toQColor(unset), false);
+    // Start from the combo's swatch: an unset color's is the client's own.
+    const auto &client = getConfig().integratedClient;
+    const QColor unset = combo.getMode() == AnsiColor16LocationEnum::Foreground
+                             ? client.foregroundColor
+                             : client.backgroundColor;
+    QColor current = mmqt::decodeColor(combo.getColor(), unset, false);
     // The picker's color field only changes hue and saturation, so from black every click
     // there gives black again: start bright instead. Not pure white, so that picking white
     // still counts as a change.

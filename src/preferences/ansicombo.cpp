@@ -64,16 +64,15 @@ void AnsiCombo::setColor(const AnsiColorVariant &color)
 NODISCARD static AnsiCombo::AnsiItem initAnsiItem(const AnsiColorTables::Entry &tableEntry,
                                                   const AnsiColor16LocationEnum mode)
 {
-    // The "no color" swatch's fill has no genuine ANSI color to draw, so it
-    // falls back to black for foreground and white for background, just to
-    // visually distinguish the two combos' "default" rows.
-    const auto defColor = mode == AnsiColor16LocationEnum::Foreground ? AnsiColor16Enum::black
-                                                                      : AnsiColor16Enum::white;
+    // The "default" row shows the client's own color, as the sample does.
+    const auto &client = getConfig().integratedClient;
+    const QColor defColor = mode == AnsiColor16LocationEnum::Foreground ? client.foregroundColor
+                                                                        : client.backgroundColor;
     AnsiCombo::AnsiItem retVal;
     retVal.color = tableEntry.color;
     retVal.loc = mode;
     retVal.picture = mmqt::makeColorSwatch(
-        mmqt::toQColor(tableEntry.color.color.value_or(defColor)));
+        tableEntry.color.color.has_value() ? mmqt::toQColor(*tableEntry.color.color) : defColor);
     retVal.description = tableEntry.description;
     return retVal;
 }
