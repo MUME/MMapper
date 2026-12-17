@@ -1,4 +1,11 @@
 cmake_minimum_required(VERSION 3.19...3.22)
+
+# Give files extracted from downloaded archives the time of extraction, so
+# that they are rebuilt when the URL changes (only CMake 3.24+ asks).
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
 project(mmapper CXX)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
