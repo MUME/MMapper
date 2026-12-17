@@ -37,7 +37,7 @@ GeneralPage::GeneralPage(QWidget *parent)
     connect(ui->encryptionCheckBox, &QCheckBox::clicked, this, [](const bool checked) {
         setConfig().connection.tlsEncryption = checked;
     });
-    connect(ui->proxyListensOnAnyInterfaceCheckBox, &QCheckBox::stateChanged, this, [this]() {
+    connect(ui->proxyListensOnAnyInterfaceCheckBox, &QCheckBox::toggled, this, [this]() {
         setConfig().connection.proxyListensOnAnyInterface = ui->proxyListensOnAnyInterfaceCheckBox
                                                                 ->isChecked();
     });
@@ -58,19 +58,19 @@ GeneralPage::GeneralPage(QWidget *parent)
             &GeneralPage::slot_themeComboBoxChanged);
 
     connect(ui->emulatedExitsCheckBox,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GeneralPage::slot_emulatedExitsStateChanged);
     connect(ui->showHiddenExitFlagsCheckBox,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GeneralPage::slot_showHiddenExitFlagsStateChanged);
     connect(ui->showNotesCheckBox,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GeneralPage::slot_showNotesStateChanged);
 
-    connect(ui->checkForUpdateCheckBox, &QCheckBox::stateChanged, this, [this]() {
+    connect(ui->checkForUpdateCheckBox, &QCheckBox::toggled, this, [this]() {
         setConfig().general.checkForUpdate = ui->checkForUpdateCheckBox->isChecked();
     });
     connect(ui->autoLoadFileName,
@@ -78,7 +78,7 @@ GeneralPage::GeneralPage(QWidget *parent)
             this,
             &GeneralPage::slot_autoLoadFileNameTextChanged);
     connect(ui->autoLoadCheck,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GeneralPage::slot_autoLoadCheckStateChanged);
     connect(ui->selectWorldFileButton,
@@ -87,7 +87,7 @@ GeneralPage::GeneralPage(QWidget *parent)
             &GeneralPage::slot_selectWorldFileButtonClicked);
 
     connect(ui->displayMumeClockCheckBox,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GeneralPage::slot_displayMumeClockStateChanged);
 
@@ -97,11 +97,11 @@ GeneralPage::GeneralPage(QWidget *parent)
             [](const double value) { setConfig().general.uiFontScale = value; });
 
     connect(ui->displayXPStatusCheckBox,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GeneralPage::slot_displayXPStatusStateChanged);
 
-    connect(ui->proxyConnectionStatusCheckBox, &QCheckBox::stateChanged, this, [this]() {
+    connect(ui->proxyConnectionStatusCheckBox, &QCheckBox::toggled, this, [this]() {
         setConfig().connection.proxyConnectionStatus = ui->proxyConnectionStatusCheckBox->isChecked();
     });
 
@@ -379,17 +379,17 @@ void GeneralPage::slot_localPortValueChanged(int /*unused*/)
     setConfig().connection.localPort = static_cast<uint16_t>(ui->localPort->value());
 }
 
-void GeneralPage::slot_emulatedExitsStateChanged(int /*unused*/)
+void GeneralPage::slot_emulatedExitsStateChanged(bool /*unused*/)
 {
     setConfig().mumeNative.emulatedExits = ui->emulatedExitsCheckBox->isChecked();
 }
 
-void GeneralPage::slot_showHiddenExitFlagsStateChanged(int /*unused*/)
+void GeneralPage::slot_showHiddenExitFlagsStateChanged(bool /*unused*/)
 {
     setConfig().mumeNative.showHiddenExitFlags = ui->showHiddenExitFlagsCheckBox->isChecked();
 }
 
-void GeneralPage::slot_showNotesStateChanged(int /*unused*/)
+void GeneralPage::slot_showNotesStateChanged(bool /*unused*/)
 {
     setConfig().mumeNative.showNotes = ui->showNotesCheckBox->isChecked();
 }
@@ -399,7 +399,7 @@ void GeneralPage::slot_autoLoadFileNameTextChanged(const QString & /*unused*/)
     setConfig().autoLoad.fileName = ui->autoLoadFileName->text();
 }
 
-void GeneralPage::slot_autoLoadCheckStateChanged(int /*unused*/)
+void GeneralPage::slot_autoLoadCheckStateChanged(bool /*unused*/)
 {
     setConfig().autoLoad.autoLoadMap = ui->autoLoadCheck->isChecked();
     if (CURRENT_PLATFORM != PlatformEnum::Wasm) {
@@ -408,12 +408,12 @@ void GeneralPage::slot_autoLoadCheckStateChanged(int /*unused*/)
     }
 }
 
-void GeneralPage::slot_displayMumeClockStateChanged(int /*unused*/)
+void GeneralPage::slot_displayMumeClockStateChanged(bool /*unused*/)
 {
     setConfig().mumeClock.display = ui->displayMumeClockCheckBox->isChecked();
 }
 
-void GeneralPage::slot_displayXPStatusStateChanged([[maybe_unused]] int)
+void GeneralPage::slot_displayXPStatusStateChanged([[maybe_unused]] bool)
 {
     setConfig().adventurePanel.setDisplayXPStatus(ui->displayXPStatusCheckBox->isChecked());
 }

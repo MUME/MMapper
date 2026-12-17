@@ -20,7 +20,7 @@ GroupPage::GroupPage(QWidget *const parent)
 
     connect(ui->yourColorPushButton, &QPushButton::clicked, this, &GroupPage::slot_chooseColor);
 
-    connect(ui->npcOverrideColorCheckBox, &QCheckBox::stateChanged, this, [this](int checked) {
+    connect(ui->npcOverrideColorCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
         setConfig().groupManager.npcColorOverride = checked;
         emit sig_groupSettingsChanged();
     });
@@ -29,11 +29,11 @@ GroupPage::GroupPage(QWidget *const parent)
             this,
             &GroupPage::slot_chooseNpcOverrideColor);
 
-    connect(ui->npcSortBottomCheckbox, &QCheckBox::stateChanged, this, [this](int checked) {
+    connect(ui->npcSortBottomCheckbox, &QCheckBox::toggled, this, [this](bool checked) {
         setConfig().groupManager.npcSortBottom = checked;
         emit sig_groupSettingsChanged();
     });
-    connect(ui->npcHideCheckbox, &QCheckBox::stateChanged, this, [this](int checked) {
+    connect(ui->npcHideCheckbox, &QCheckBox::toggled, this, [this](bool checked) {
         setConfig().groupManager.npcHide = checked;
         emit sig_groupSettingsChanged();
     });
