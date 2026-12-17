@@ -3,6 +3,7 @@
 
 #include "TestAnsiColor.h"
 
+#include "../src/configuration/configuration.h"
 #include "../src/preferences/AnsiColorDialog.h"
 #include "../src/preferences/AnsiColorTables.h"
 #include "../src/preferences/ansicombo.h"
@@ -13,9 +14,15 @@
 
 #include <QCheckBox>
 #include <QColorDialog>
+#include <QFont>
 #include <QLabel>
 #include <QPushButton>
 #include <QtTest/QtTest>
+
+void TestAnsiColor::initTestCase()
+{
+    setEnteredMain(); // required by getConfig()
+}
 
 // The colors the dialog offers survive a round trip through the stored string.
 void TestAnsiColor::testRoundTrip()
@@ -85,6 +92,37 @@ void TestAnsiColor::testSwatch()
 
     AnsiCombo::makeWidgetColoured(&label, "[38;5;208m");
     QCOMPARE(label.text(), QString{"color 208 (#ff8700)"});
+
+    AnsiCombo::makeWidgetColoured(&label, "");
+    QCOMPARE(label.text(), QString{"default"});
+
+    AnsiCombo::makeWidgetColoured(&label, "[33m");
+    QCOMPARE(label.text(), QString{"yellow"});
+
+    AnsiCombo::makeWidgetColoured(&label, "[93;100m");
+    QCOMPARE(label.text(), QString{"bright yellow on bright black"});
+}
+
+// The sample looks like the client: its font, and its colors where none are set.
+void TestAnsiColor::testSampleMatchesClient()
+{
+    auto &client = setConfig().integratedClient;
+    client.backgroundColor = QColor(1, 2, 3);
+    client.foregroundColor = QColor(4, 5, 6);
+    QFont font;
+    font.setPointSize(23);
+    client.font = font.toString();
+
+    const AnsiColorDialog dialog{"", nullptr};
+    const QLabel &sample = deref(dialog.findChild<QLabel *>("exampleLabel"));
+    QCOMPARE(sample.font().pointSize(), 23);
+    QCOMPARE(sample.palette().color(QPalette::Window), QColor(1, 2, 3));
+    QCOMPARE(sample.palette().color(QPalette::WindowText), QColor(4, 5, 6));
+
+    const AnsiColorDialog red{"[31m", nullptr};
+    const QLabel &redSample = deref(red.findChild<QLabel *>("exampleLabel"));
+    QCOMPARE(redSample.palette().color(QPalette::Window), QColor(1, 2, 3));
+    QCOMPARE(redSample.palette().color(QPalette::WindowText), mmqt::toQColor(AnsiColor16Enum::red));
 }
 
 // 16 colors and the default look as they did before 24-bit support.

@@ -5,6 +5,7 @@
 
 #include "ansicombo.h"
 
+#include "../configuration/configuration.h"
 #include "../global/AnsiTextUtils.h"
 #include "../global/TextUtils.h"
 
@@ -27,7 +28,7 @@ AnsiCombo::AnsiCombo(QWidget *const parent)
     : super(parent)
 {}
 
-// The index of the extra entry, after "none" and the 16 colors.
+// The index of the extra entry, after "default" and the 16 colors.
 static constexpr const int CUSTOM_INDEX = 17;
 
 NODISCARD static QPixmap makeSwatch(const QColor &color)
@@ -77,7 +78,7 @@ NODISCARD static AnsiCombo::AnsiItem initAnsiItem(const AnsiColorTables::Entry &
 {
     // The "no color" swatch's fill has no genuine ANSI color to draw, so it
     // falls back to black for foreground and white for background, just to
-    // visually distinguish the two combos' "none" rows.
+    // visually distinguish the two combos' "default" rows.
     const auto defColor = mode == AnsiColor16LocationEnum::Foreground ? AnsiColor16Enum::black
                                                                       : AnsiColor16Enum::white;
     AnsiCombo::AnsiItem retVal;
@@ -136,8 +137,11 @@ void AnsiCombo::makeWidgetColoured(QWidget *const pWidget,
     // crucial call to have background filled
     pWidget->setAutoFillBackground(true);
 
-    palette.setColor(QPalette::Window, color.getBgColor());
-    palette.setColor(QPalette::WindowText, color.getFgColor());
+    // Unset colors are drawn in the client's own colors.
+    const auto &client = getConfig().integratedClient;
+    palette.setColor(QPalette::Window, mmqt::decodeColor(color.bg, client.backgroundColor, false));
+    palette.setColor(QPalette::WindowText,
+                     mmqt::decodeColor(color.fg, client.foregroundColor, false));
 
     pWidget->setPalette(palette);
     pWidget->setBackgroundRole(QPalette::Window);
@@ -159,7 +163,7 @@ void AnsiCombo::makeWidgetColoured(QWidget *const pWidget,
         const bool hasFg = !color.fg.hasDefaultColor();
 
         if (!hasFg && !hasBg) {
-            return QString("none");
+            return QString("default");
         } else if (hasFg && !hasBg) {
             return color.getFgName();
         } else if (!hasFg && hasBg) {
