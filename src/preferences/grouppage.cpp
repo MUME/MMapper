@@ -4,10 +4,11 @@
 #include "grouppage.h"
 
 #include "../configuration/configuration.h"
+#include "../global/window_utils.h"
 #include "ui_grouppage.h"
 
 #include <QCheckBox>
-#include <QColorDialog>
+#include <QColor>
 #include <QPixmap>
 #include <QPushButton>
 
@@ -64,26 +65,24 @@ void GroupPage::slot_loadConfig()
 
 void GroupPage::slot_chooseColor()
 {
-    const QColor color = QColorDialog::getColor(getConfig().groupManager.color,
-                                                this,
-                                                tr("Select Your Color"));
-
-    if (color.isValid()) {
-        setConfig().groupManager.color = color;
-        slot_loadConfig();
-        emit sig_groupSettingsChanged();
-    }
+    mmqt::showColorDialog(this,
+                          getConfig().groupManager.color,
+                          tr("Select Your Color"),
+                          [this](const QColor &color) {
+                              setConfig().groupManager.color = color;
+                              slot_loadConfig();
+                              emit sig_groupSettingsChanged();
+                          });
 }
 
 void GroupPage::slot_chooseNpcOverrideColor()
 {
-    const QColor color = QColorDialog::getColor(getConfig().groupManager.npcColor,
-                                                this,
-                                                tr("Select NPC Override Color"));
-
-    if (color.isValid()) {
-        setConfig().groupManager.npcColor = color;
-        slot_loadConfig();
-        emit sig_groupSettingsChanged();
-    }
+    mmqt::showColorDialog(this,
+                          getConfig().groupManager.npcColor,
+                          tr("Select NPC Override Color"),
+                          [this](const QColor &color) {
+                              setConfig().groupManager.npcColor = color;
+                              slot_loadConfig();
+                              emit sig_groupSettingsChanged();
+                          });
 }

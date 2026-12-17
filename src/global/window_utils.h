@@ -7,6 +7,8 @@
 
 #include <QFontDialog>
 
+class QColor;
+class QColorDialog;
 class QFont;
 class QMenu;
 class QMessageBox;
@@ -40,4 +42,12 @@ extern QFontDialog &showFontDialog(QWidget *parent,
                                    const QString &title,
                                    QFontDialog::FontDialogOptions options,
                                    std::function<void(const QFont &)> onAccepted);
+// Non-blocking replacement for QColorDialog::getColor(): onAccepted is only
+// called if the user picks a color. Always uses Qt's own dialog, because the
+// native mac color panel ignores its parent, so closing it can raise the wrong
+// window; Qt's is attached to the parent's window.
+extern QColorDialog &showColorDialog(QWidget *parent,
+                                     const QColor &initial,
+                                     const QString &title,
+                                     std::function<void(const QColor &)> onAccepted);
 } // namespace mmqt

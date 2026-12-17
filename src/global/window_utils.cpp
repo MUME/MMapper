@@ -5,6 +5,7 @@
 
 #include "utils.h"
 
+#include <QColorDialog>
 #include <QFont>
 #include <QFontDialog>
 #include <QMenu>
@@ -108,6 +109,20 @@ QFontDialog &mmqt::showFontDialog(QWidget *const parent,
     dialog->setOptions(options | QFontDialog::DontUseNativeDialog);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     QObject::connect(dialog, &QFontDialog::fontSelected, dialog, std::move(onAccepted));
+    dialog->open();
+    return *dialog;
+}
+
+QColorDialog &mmqt::showColorDialog(QWidget *const parent,
+                                    const QColor &initial,
+                                    const QString &title,
+                                    std::function<void(const QColor &)> onAccepted)
+{
+    auto *const dialog = new QColorDialog(initial, parent);
+    dialog->setWindowTitle(title);
+    dialog->setOption(QColorDialog::DontUseNativeDialog);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    QObject::connect(dialog, &QColorDialog::colorSelected, dialog, std::move(onAccepted));
     dialog->open();
     return *dialog;
 }

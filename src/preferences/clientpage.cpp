@@ -239,22 +239,24 @@ void ClientPage::slot_onChangeFont()
 
 void ClientPage::slot_onChangeBackgroundColor()
 {
-    auto &backgroundColor = setConfig().integratedClient.backgroundColor;
-    const QColor newColor = QColorDialog::getColor(backgroundColor, this);
-    if (newColor.isValid() && newColor != backgroundColor) {
-        backgroundColor = newColor;
-        updateFontAndColors();
-    }
+    mmqt::showColorDialog(this,
+                          getConfig().integratedClient.backgroundColor,
+                          tr("Select Background Color"),
+                          [this](const QColor &newColor) {
+                              setConfig().integratedClient.backgroundColor = newColor;
+                              updateFontAndColors();
+                          });
 }
 
 void ClientPage::slot_onChangeForegroundColor()
 {
-    auto &foregroundColor = setConfig().integratedClient.foregroundColor;
-    const QColor newColor = QColorDialog::getColor(foregroundColor, this);
-    if (newColor.isValid() && newColor != foregroundColor) {
-        foregroundColor = newColor;
-        updateFontAndColors();
-    }
+    mmqt::showColorDialog(this,
+                          getConfig().integratedClient.foregroundColor,
+                          tr("Select Text Color"),
+                          [this](const QColor &newColor) {
+                              setConfig().integratedClient.foregroundColor = newColor;
+                              updateFontAndColors();
+                          });
 }
 
 void ClientPage::slot_onChangeCommandEchoColor()
