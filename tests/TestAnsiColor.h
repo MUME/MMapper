@@ -11,8 +11,10 @@ class NODISCARD_QOBJECT TestAnsiColor final : public QObject
     Q_OBJECT
 
 private slots:
+    static void initTestCase();
     static void testRoundTrip();
     static void testRgbPicker();
     static void testSwatch();
+    static void testSampleMatchesClient();
     static void test16ColorsUnchanged();
 };

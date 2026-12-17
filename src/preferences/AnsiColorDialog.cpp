@@ -6,11 +6,13 @@
 
 #include "AnsiColorDialog.h"
 
+#include "../configuration/configuration.h"
 #include "../global/logging.h"
 #include "ansicombo.h"
 #include "ui_AnsiColorDialog.h"
 
 #include <QColorDialog>
+#include <QFont>
 
 AnsiColorDialog::AnsiColorDialog(const QString &ansiString, QWidget *parent)
     : QDialog(parent)
@@ -19,6 +21,11 @@ AnsiColorDialog::AnsiColorDialog(const QString &ansiString, QWidget *parent)
 {
     auto &ui = deref(m_ui);
     ui.setupUi(this);
+
+    // These colors are used for game text, so preview them in the client's font.
+    QFont font;
+    font.fromString(getConfig().integratedClient.font);
+    ui.exampleLabel->setFont(font);
 
     AnsiCombo *const bg = ui.backgroundAnsiCombo;
     AnsiCombo *const fg = ui.foregroundAnsiCombo;
@@ -61,7 +68,7 @@ AnsiColorDialog::AnsiColorDialog(const QString &ansiString, QWidget *parent)
 
 void AnsiColorDialog::pickRgb(AnsiCombo &combo)
 {
-    // Start from the color on screen: an unset one is drawn as black on white.
+    // Start from the combo's swatch: an unset color's is black (text) or white (background).
     const AnsiColor16Enum unset = combo.getMode() == AnsiColor16LocationEnum::Foreground
                                       ? AnsiColor16Enum::black
                                       : AnsiColor16Enum::white;
@@ -75,7 +82,7 @@ void AnsiColorDialog::pickRgb(AnsiCombo &combo)
     auto *const picker = new QColorDialog(current, this);
     picker->setAttribute(Qt::WA_DeleteOnClose);
     connect(picker, &QColorDialog::colorSelected, this, [this, &combo, current](const QColor &color) {
-        // Accepting without a change must not turn e.g. "none" into a 24-bit color.
+        // Accepting without a change must not turn e.g. "default" into a 24-bit color.
         if (color.rgb() == current.rgb()) {
             return;
         }
