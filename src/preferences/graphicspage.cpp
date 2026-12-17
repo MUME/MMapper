@@ -35,19 +35,15 @@ GraphicsPage::GraphicsPage(QWidget *parent)
 
     connect(ui->bgChangeColor, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.backgroundColor, ui->bgChangeColor);
-        graphicsSettingsChanged();
     });
     connect(ui->darkPushButton, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.roomDarkColor, ui->darkPushButton);
-        graphicsSettingsChanged();
     });
     connect(ui->darkLitPushButton, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.roomDarkLitColor, ui->darkLitPushButton);
-        graphicsSettingsChanged();
     });
     connect(ui->connectionNormalPushButton, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.connectionNormalColor, ui->connectionNormalPushButton);
-        graphicsSettingsChanged();
     });
     connect(ui->antialiasingSamplesComboBox,
             &QComboBox::currentTextChanged,
@@ -269,11 +265,16 @@ void GraphicsPage::syncMapFontButton()
 void GraphicsPage::changeColorClicked(XNamedColor &namedColor, QPushButton *const pushButton)
 {
     const QColor origColor = namedColor.getColor().getQColor();
-    const QColor newColor = QColorDialog::getColor(origColor, this);
-    if (newColor.isValid() && newColor != origColor) {
-        namedColor = Color(newColor);
-        setIconColor(pushButton, namedColor);
-    }
+    mmqt::showColorDialog(this,
+                          origColor,
+                          tr("Select Color"),
+                          [this, &namedColor, pushButton, origColor](const QColor &newColor) {
+                              if (newColor != origColor) {
+                                  namedColor = Color(newColor);
+                                  setIconColor(pushButton, namedColor);
+                                  graphicsSettingsChanged();
+                              }
+                          });
 }
 
 void GraphicsPage::slot_drawNeedsUpdateStateChanged(int /*unused*/)

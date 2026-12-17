@@ -8,10 +8,11 @@
 
 #include "../configuration/configuration.h"
 #include "../global/logging.h"
+#include "../global/window_utils.h"
 #include "ansicombo.h"
 #include "ui_AnsiColorDialog.h"
 
-#include <QColorDialog>
+#include <QColor>
 #include <QFont>
 
 AnsiColorDialog::AnsiColorDialog(const QString &ansiString, QWidget *parent)
@@ -79,9 +80,8 @@ void AnsiColorDialog::pickRgb(AnsiCombo &combo)
     if (current.value() == 0) {
         current = QColor(254, 254, 254);
     }
-    auto *const picker = new QColorDialog(current, this);
-    picker->setAttribute(Qt::WA_DeleteOnClose);
-    connect(picker, &QColorDialog::colorSelected, this, [this, &combo, current](const QColor &color) {
+    const QString title = tr("Select Color");
+    mmqt::showColorDialog(this, current, title, [this, &combo, current](const QColor &color) {
         // Accepting without a change must not turn e.g. "default" into a 24-bit color.
         if (color.rgb() == current.rgb()) {
             return;
@@ -91,7 +91,6 @@ void AnsiColorDialog::pickRgb(AnsiCombo &combo)
                                                      static_cast<uint8_t>(color.blue())}});
         ansiComboChange();
     });
-    picker->open(); // not exec(), which is unavailable on wasm
 }
 
 AnsiColorDialog::AnsiColorDialog(QWidget *parent)
