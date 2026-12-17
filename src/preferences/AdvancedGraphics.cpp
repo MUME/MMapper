@@ -216,7 +216,7 @@ AdvancedGraphicsGroupBox::AdvancedGraphicsGroupBox(QGroupBox &groupBox)
 
     m_groupBox->setLayout(vertical);
 
-    connect(checkbox3d, &QCheckBox::stateChanged, this, [this, checkbox3d, autoTilt](int) {
+    connect(checkbox3d, &QCheckBox::toggled, this, [this, checkbox3d, autoTilt](bool) {
         const bool is3d = checkbox3d->isChecked();
         MapCanvasConfig::set3dMode(is3d);
         enableSsbs(is3d);
@@ -224,13 +224,13 @@ AdvancedGraphicsGroupBox::AdvancedGraphicsGroupBox(QGroupBox &groupBox)
         graphicsSettingsChanged();
     });
 
-    connect(autoTilt, &QCheckBox::stateChanged, this, [this, autoTilt](int) {
+    connect(autoTilt, &QCheckBox::toggled, this, [this, autoTilt](bool) {
         const bool val = autoTilt->isChecked();
         MapCanvasConfig::setAutoTilt(val);
         graphicsSettingsChanged();
     });
 
-    connect(checkboxDiag, &QCheckBox::stateChanged, this, [this, checkboxDiag](int) {
+    connect(checkboxDiag, &QCheckBox::toggled, this, [this, checkboxDiag](bool) {
         const bool show = checkboxDiag->isChecked();
         MapCanvasConfig::setShowPerfStats(show);
         graphicsSettingsChanged();
