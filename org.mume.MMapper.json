@@ -110,7 +110,7 @@
                 {
                     "type": "git",
                     "url": "https://github.com/MUME/images.git",
-                    "tag": "v26.04.0"
+                    "tag": "v26.12.0"
                 }
             ],
             "build-commands": [
