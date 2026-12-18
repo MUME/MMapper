@@ -801,6 +801,111 @@ set(mmapper_DATA
     MacOSXBundleInfo.plist.in
     global/Version.cpp.in)
 
+# Sources shared between the executable and tests (see tests/CMakeLists.txt).
+# Compiled once here; both the exe and test executables link this library.
+set(mm_shared_SRCS
+    font/GlyphAtlas.cpp
+    font/GlyphAtlas.h
+    clock/ClockStrings.cpp
+    clock/ClockStrings.h
+    clock/mumeclock.cpp
+    clock/mumeclock.h
+    clock/mumemoment.cpp
+    clock/mumemoment.h
+    display/MapScroller.cpp
+    display/MapScroller.h
+    display/ResourceResolver.cpp
+    display/AssetStreamLoader.cpp
+    display/AssetStreamLoader.h
+    adventure/AdventureLogModel.cpp
+    adventure/AdventureLogModel.h
+    adventure/adventuresession.cpp
+    adventure/adventuresession.h
+    adventure/adventuretracker.cpp
+    adventure/adventuretracker.h
+    adventure/lineparsers.cpp
+    adventure/lineparsers.h
+    client/Hotkey.cpp
+    client/Hotkey.h
+    client/HotkeyManager.cpp
+    client/HotkeyManager.h
+    client/InputHistory.cpp
+    client/InputHistory.h
+    comms/ChannelColors.cpp
+    comms/ChannelColors.h
+    comms/CommLogFilterModel.cpp
+    comms/CommLogFilterModel.h
+    comms/CommLogFormat.cpp
+    comms/CommLogFormat.h
+    comms/CommLogModel.cpp
+    comms/CommLogModel.h
+    comms/CommLogView.cpp
+    comms/CommLogView.h
+    comms/CommTabModel.cpp
+    comms/CommTabModel.h
+    comms/CommTracker.cpp
+    comms/CommTracker.h
+    comms/CommunicationsWidget.cpp
+    comms/CommunicationsWidget.h
+    group/CGroupChar.cpp
+    group/CGroupChar.h
+    group/GroupModel.cpp
+    group/GroupModel.h
+    group/enums.cpp
+    group/enums.h
+    group/mmapper2character.cpp
+    group/mmapper2character.h
+    logger/LogCleanup.cpp
+    logger/LogCleanup.h
+    mainwindow/AudioVolumeSlider.cpp
+    mainwindow/AudioVolumeSlider.h
+    mainwindow/FindRoomTreeWidgetItem.cpp
+    mainwindow/FindRoomTreeWidgetItem.h
+    mainwindow/UpdateChecker.cpp
+    mainwindow/UpdateChecker.h
+    media/StackBlur.cpp
+    media/StackBlur.h
+    mpi/MumeEditOptionsJson.cpp
+    mpi/MumeEditOptionsJson.h
+    mpi/RemoteEditDocumentOps.cpp
+    mpi/RemoteEditDocumentOps.h
+    mpi/RemoteEditDraftStore.cpp
+    mpi/RemoteEditDraftStore.h
+    parser/Abbrev.cpp
+    parser/Abbrev.h
+    preferences/AnsiColorDialog.cpp
+    preferences/AnsiColorDialog.h
+    preferences/AnsiColorDialog.ui
+    preferences/AnsiColorTables.cpp
+    preferences/AnsiColorTables.h
+    preferences/ansicombo.cpp
+    preferences/ansicombo.h
+    preferences/communicationspanelpage.cpp
+    preferences/communicationspanelpage.h
+    proxy/GmcpModule.cpp
+    proxy/GmcpModule.h
+    proxy/GmcpUtils.cpp
+    proxy/GmcpUtils.h
+    proxy/NewEnviron.cpp
+    proxy/NewEnviron.h
+    proxy/telnetfilter.cpp
+    proxy/telnetfilter.h
+    roompanel/RoomMob.cpp
+    roompanel/RoomMob.h
+    roompanel/RoomMobs.cpp
+    roompanel/RoomMobs.h
+    roompanel/RoomManager.cpp
+    roompanel/RoomManager.h
+    roompanel/RoomModel.cpp
+    roompanel/RoomModel.h
+    timers/CTimers.cpp
+    timers/CTimers.h
+    timers/TimerModel.cpp
+    timers/TimerModel.h
+)
+list(REMOVE_ITEM mmapper_SRCS ${mm_shared_SRCS})
+list(REMOVE_ITEM mmapper_UIS preferences/AnsiColorDialog.ui)
+
 set(mmapper_map_SRCS ${mmapper_SRCS})
 set(mmapper_global_SRCS ${mmapper_SRCS})
 list(FILTER mmapper_map_SRCS INCLUDE REGEX "map/")
@@ -814,6 +919,25 @@ message("mmapper_map_SRCS=[${mmapper_map_SRCS}]")
 
 add_library(mm_global STATIC ${mmapper_global_SRCS})
 add_library(mm_map STATIC ${mmapper_map_SRCS})
+add_library(mm_shared STATIC ${mm_shared_SRCS})
+target_link_libraries(mm_shared PUBLIC
+    Qt6::Core
+    Qt6::Widgets
+    Qt6::Network
+    coverage_config
+)
+target_include_directories(mm_shared SYSTEM PUBLIC
+    ${GLM_INCLUDE_DIR}
+    ${IMMER_INCLUDE_DIR}
+    ${Qt6Core_INCLUDE_DIRS}
+    ${Qt6Widgets_INCLUDE_DIRS}
+)
+set_target_properties(mm_shared PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+    COMPILE_FLAGS "${WARNING_FLAGS}"
+)
 
 # Build the executable
 set(mmapper_EXECUTABLE_ARGS
@@ -837,7 +961,7 @@ else()
     add_executable(mmapper WIN32 MACOSX_BUNDLE ${mmapper_EXECUTABLE_ARGS})
 endif()
 
-set(mm_libs mm_map mm_global)
+set(mm_libs mm_map mm_global mm_shared)
 
 target_link_libraries(mmapper PUBLIC
     Qt6::Core
