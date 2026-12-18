@@ -9,8 +9,8 @@ else()
     message(STATUS "Could not find a local glm; downloading to local source tree")
     include(ExternalProject)
     ExternalProject_Add(glm
-        URL "https://github.com/g-truc/glm/releases/download/0.9.9.8/glm-0.9.9.8.zip"
-        URL_HASH SHA1=45408897f419944fb28d8fd835791f237be2ec19
+        URL "https://github.com/g-truc/glm/archive/refs/tags/1.0.1.zip"
+        URL_HASH SHA1=8bfd72f6df5f8c9fe5108fdde69952cfc6c6703c
 
         SOURCE_DIR "${CMAKE_CURRENT_BINARY_DIR}/glm"
         UPDATE_COMMAND ""

@@ -23,7 +23,6 @@
 #include <vector>
 
 #include <glm/glm.hpp>
-#include <glm/gtx/norm.hpp>
 
 #include <QtCore>
 

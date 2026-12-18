@@ -3,12 +3,21 @@
 
 #include "LineRendering.h"
 
+#include "../global/macros.h"
+
 #include <cassert>
 
 #include <glm/glm.hpp>
-#include <glm/gtx/norm.hpp>
+#include <glm/gtc/epsilon.hpp>
 
 namespace mmgl {
+
+namespace { // anonymous
+NODISCARD float lengthSquared(const glm::vec3 &v)
+{
+    return glm::dot(v, v);
+}
+} // namespace
 
 void generateLineQuad(std::vector<ColorVert> &verts,
                       const glm::vec3 p1,
@@ -18,8 +27,9 @@ void generateLineQuad(std::vector<ColorVert> &verts,
                       const glm::vec3 perpendicular_normal)
 {
     // Assert that perpendicular_normal is unit length
-    assert(
-        glm::epsilonEqual(glm::length2(perpendicular_normal), 1.0f, mmgl::GEOMETRIC_EPSILON * 10.f));
+    assert(glm::epsilonEqual(lengthSquared(perpendicular_normal),
+                             1.0f,
+                             mmgl::GEOMETRIC_EPSILON * 10.f));
 
     const float half_width = width / 2.0f;
     glm::vec3 offset1 = perpendicular_normal * half_width;
@@ -38,12 +48,12 @@ void generateLineQuad(std::vector<ColorVert> &verts,
 
 bool isDegenerate(const glm::vec3 vec)
 {
-    return glm::length2(vec) < mmgl::GEOMETRIC_EPSILON * 10.f;
+    return lengthSquared(vec) < mmgl::GEOMETRIC_EPSILON * 10.f;
 }
 
 bool isNearZero(const glm::vec3 segment)
 {
-    return glm::length2(segment) < mmgl::ZERO_LENGTH_THRESHOLD_SQ;
+    return lengthSquared(segment) < mmgl::ZERO_LENGTH_THRESHOLD_SQ;
 }
 
 glm::vec3 getPerpendicularNormal(const glm::vec3 direction)
