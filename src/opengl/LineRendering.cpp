@@ -8,6 +8,7 @@
 #include <cassert>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/epsilon.hpp>
 
 namespace mmgl {
 
