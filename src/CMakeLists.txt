@@ -921,6 +921,8 @@ add_library(mm_global STATIC ${mmapper_global_SRCS})
 add_library(mm_map STATIC ${mmapper_map_SRCS})
 add_library(mm_shared STATIC ${mm_shared_SRCS})
 target_link_libraries(mm_shared PUBLIC
+    mm_global
+    mm_map
     Qt6::Core
     Qt6::Widgets
     Qt6::Network
