@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, macos-15-intel, macos-15, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [windows-2022, macos-15, ubuntu-24.04, ubuntu-24.04-arm]
     steps:
     - uses: actions/checkout@v7
       with:
@@ -64,7 +64,7 @@ jobs:
     - if: runner.os == 'macOS'
       name: Install Packages for Mac
       run: |
-        echo "MMAPPER_CMAKE_EXTRA=-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR -DPACKAGE_TYPE=Dmg" >> $GITHUB_ENV
+        echo "MMAPPER_CMAKE_EXTRA=-DCMAKE_PREFIX_PATH=$QT_ROOT_DIR -DPACKAGE_TYPE=Dmg -DCMAKE_OSX_ARCHITECTURES=x86_64;arm64" >> $GITHUB_ENV
 
     # Install Dependencies (Windows)
     - if: runner.os == 'Windows'
@@ -102,6 +102,26 @@ jobs:
     # Package
     - name: Package MMapper
       run: cd build && cpack
+    - if: runner.os == 'macOS'
+      name: Verify Mac package is universal
+      run: |
+        MOUNT_DIR="$RUNNER_TEMP/dmg"
+        hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT_DIR" artifact/*.dmg
+        STATUS=0
+        COUNT=0
+        while IFS= read -r -d '' f; do
+          if file -b "$f" | grep -q 'Mach-O'; then
+            COUNT=$((COUNT + 1))
+            lipo "$f" -verify_arch x86_64 arm64 || { echo "::error::Not universal: $f"; STATUS=1; }
+          fi
+        done < <(find "$MOUNT_DIR/mmapper.app" -type f -print0)
+        hdiutil detach "$MOUNT_DIR"
+        echo "Checked $COUNT Mach-O files"
+        if [ "$COUNT" -eq 0 ]; then
+          echo "::error::No Mach-O files found in mmapper.app"
+          STATUS=1
+        fi
+        exit $STATUS
     - if: runner.os == 'Linux'
       name: Get Linux package file base name
       id: get_linux_package_name

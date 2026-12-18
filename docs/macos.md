@@ -10,7 +10,7 @@ To install MMapper on macOS, download the Disk Image (DMG) file provided below. 
 {% elsif asset.name contains 'dmg' %}
 <a href="{{ asset.browser_download_url }}" class="download-link">
     Download {{ asset.name }}
-</a>{% assign asset_name_lower = asset.name | downcase %}{% capture arch_label %}{% if asset_name_lower contains 'arm64' %}Apple Silicon{% elsif asset_name_lower contains 'x86_64' %}Intel{% endif %}{% endcapture %}{% if arch_label != "" %} <span class="arch-label">{{ arch_label }}</span>{% endif %}
+</a>{% assign asset_name_lower = asset.name | downcase %}{% capture arch_label %}{% if asset_name_lower contains 'arm64' and asset_name_lower contains 'x86_64' %}Universal (Apple Silicon and Intel){% elsif asset_name_lower contains 'arm64' %}Apple Silicon{% elsif asset_name_lower contains 'x86_64' %}Intel{% endif %}{% endcapture %}{% if arch_label != "" %} <span class="arch-label">{{ arch_label }}</span>{% endif %}
 {% endif %}
 {% endfor %}
 

@@ -53,14 +53,16 @@ document.addEventListener('DOMContentLoaded', function() {
             return; // Don't recommend anything else on ChromeOS
         }
 
-        let linkArch = null;
+        // A universal download names more than one architecture
+        const linkArchs = [];
         if (href.includes('x86_64') || href.includes('amd64') || href.includes('x64')) {
-            linkArch = 'x86_64';
-        } else if (href.includes('arm64') || href.includes('aarch64')) {
-            linkArch = 'arm64';
+            linkArchs.push('x86_64');
+        }
+        if (href.includes('arm64') || href.includes('aarch64')) {
+            linkArchs.push('arm64');
         }
 
-        if (detectedArch && linkArch === detectedArch) {
+        if (detectedArch && linkArchs.includes(detectedArch)) {
             addRecommendation(link);
         }
     });
