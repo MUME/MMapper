@@ -43,9 +43,10 @@ else()
 
         set(QTKEYCHAIN_CACHE_ARGS "-DCMAKE_PREFIX_PATH:PATH=${Qt6_DIR}")
         if(APPLE AND CMAKE_OSX_ARCHITECTURES)
-            # passed as a cache argument to preserve the list of architectures
+            # escape the semicolons, or the list is split into separate arguments
+            string(REPLACE ";" "\\;" QTKEYCHAIN_OSX_ARCHITECTURES "${CMAKE_OSX_ARCHITECTURES}")
             list(APPEND QTKEYCHAIN_CACHE_ARGS
-                 "-DCMAKE_OSX_ARCHITECTURES:STRING=${CMAKE_OSX_ARCHITECTURES}")
+                 "-DCMAKE_OSX_ARCHITECTURES:STRING=${QTKEYCHAIN_OSX_ARCHITECTURES}")
         endif()
 
         ExternalProject_Add(qtkeychain_repo
