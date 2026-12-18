@@ -17,7 +17,6 @@
 #include <cstdlib>
 
 #include <glm/glm.hpp>
-#include <glm/gtx/compatibility.hpp>
 
 /**
  * Weather transition authority documentation:
@@ -359,7 +358,7 @@ float GLWeather::applyTransition(const float startTime,
     const float t = (m_animationManager.getElapsedTime() - startTime)
                     / WeatherConstants::TRANSITION_DURATION;
     const float factor = std::clamp(t, 0.0f, 1.0f);
-    return glm::lerp(startVal, targetVal, factor);
+    return std::lerp(startVal, targetVal, factor);
 }
 
 template<typename T>

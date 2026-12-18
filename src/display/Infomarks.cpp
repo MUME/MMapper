@@ -28,7 +28,6 @@
 
 #include <glm/glm.hpp>
 #include <glm/gtc/epsilon.hpp>
-#include <glm/gtx/norm.hpp>
 
 #include <QMessageLogContext>
 

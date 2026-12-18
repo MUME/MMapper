@@ -24,7 +24,6 @@
 #include <vector>
 
 #include <glm/glm.hpp>
-#include <glm/gtx/compatibility.hpp>
 
 #include <QFileInfo>
 
@@ -488,7 +487,7 @@ NODISCARD static QImage createTileableValueNoiseImage(const int size)
             const float c = get_wrapped_hash(iix, iiy + 1);
             const float d = get_wrapped_hash(iix + 1, iiy + 1);
 
-            const float v = glm::lerp(glm::lerp(a, b, sx), glm::lerp(c, d, sx), sy);
+            const float v = std::lerp(std::lerp(a, b, sx), std::lerp(c, d, sx), sy);
 
             // Casting to uchar provides implicit floor and branchless clamping
             const auto val = static_cast<uchar>(std::clamp(v * 255.0f, 0.0f, 255.0f));
