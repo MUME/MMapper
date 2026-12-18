@@ -12,7 +12,7 @@ description: |
 
 grade: stable
 confinement: strict
-base: core24
+base: core26
 compression: lzo
 
 platforms:
@@ -25,7 +25,7 @@ apps:
     common-id: org.mume.MMapper
     desktop: usr/share/applications/org.mume.MMapper.desktop
     extensions:
-      - kde-neon-6
+      - gnome
     plugs:
       - audio-playback
       - home
@@ -33,16 +33,11 @@ apps:
       - network-bind
       - opengl
     environment:
-      ALSA_CONFIG_PATH: "$SNAP/kf6/etc/asound.conf"
-      LD_LIBRARY_PATH: "$SNAP/kf6/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/ffmpeg-platform/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib:$SNAP/lib/:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/blas:/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/pulseaudio:${LD_LIBRARY_PATH}"
-      PATH: $SNAP/ffmpeg-platform/usr/bin:$SNAP/usr/bin:${PATH}
+      # Qt comes from stage-packages, not from a content snap.
+      QT_PLUGIN_PATH: "$SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/qt6/plugins"
+      ALSA_CONFIG_PATH: "$SNAP/usr/share/alsa/alsa.conf"
       QT_MEDIA_BACKEND: "ffmpeg"
-
-plugs:
-  ffmpeg-2404:
-    interface: content
-    target: ffmpeg-platform
-    default-provider: ffmpeg-2404
+      QT_QPA_PLATFORMTHEME: "xdgdesktopportal"
 
 layout:
   "/usr/lib/$CRAFT_ARCH_TRIPLET/alsa-lib":
@@ -56,10 +51,6 @@ parts:
   mmapper:
     parse-info:
       - usr/share/metainfo/org.mume.MMapper.xml
-    build-snaps:
-      - kde-qt6-core24-sdk
-      - kf6-core24-sdk
-      - ffmpeg-2404-sdk
     plugin: cmake
     source: .
     source-type: local
@@ -82,6 +73,13 @@ parts:
       - --log-level=STATUS
       - -DCMAKE_LIBRARY_PATH=lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR
     build-packages:
+      - qt6-base-dev
+      - qt6-base-dev-tools
+      - qt6-multimedia-dev
+      - qt6-svg-dev
+      - qt6-websockets-dev
+      - qtkeychain-qt6-dev
+      - libgl-dev
       - libglm-dev
       - libssl-dev
       - zlib1g-dev
@@ -89,6 +87,29 @@ parts:
     stage-packages:
       - libssl3t64
       - zlib1g
+      # Qt6 and its plugins (libqt6multimedia6 pulls in the FFmpeg libraries)
+      - libqt6core6t64
+      - libqt6gui6
+      - libqt6widgets6
+      - libqt6network6
+      - libqt6dbus6
+      - libqt6opengl6
+      - libqt6openglwidgets6
+      - libqt6svg6
+      - libqt6svgwidgets6
+      - libqt6websockets6
+      - libqt6multimedia6
+      - libqt6keychain1
+      - qt6-qpa-plugins
+      - qt6-svg-plugins
+      - qt6-wayland
+      # Reads the dark/light color scheme from the XDG desktop portal
+      - qt6-xdgdesktopportal-platformtheme
+      - libxcb-cursor0
+      - libxkbcommon-x11-0
+      - libpulse0
+      - libpulse-mainloop-glib0
+      - libasound2-plugins
     override-pull: |
       craftctl default
       craftctl set version=$(git describe --tags --always --long --exclude beta | sed 's/^v//')
@@ -105,24 +126,16 @@ parts:
       - -usr/lib/gcc/$CRAFT_ARCH_TRIPLET_BUILD_FOR/6.0.0
       - -usr/lib/aspell/*
       - -usr/share/lintian
-  gpu-2404:
-    after: [mmapper]
-    source: https://github.com/canonical/gpu-snap.git
-    plugin: dump
-    override-prime: |
-      craftctl default
-      ${CRAFT_PART_SRC}/bin/gpu-2404-cleanup mesa-2404
-    prime:
-      - bin/gpu-2404-wrapper
+  # The gnome extension adds the gpu-2604 plug, wrapper and cleanup parts.
   cleanup:
     after:
       - mmapper
     plugin: nil
     build-snaps:
-      - core24
-      - kf6-core24
+      - core26
+      - gnome-core26
     override-prime: |
       set -eux
-      for snap in "core24" "kf6-core24" "ffmpeg-2404"; do
+      for snap in "core26" "gnome-core26"; do
           cd "/snap/$snap/current" && find . -type f,l -exec rm -rf "${CRAFT_PRIME}/{}" \;
       done
