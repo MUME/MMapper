@@ -186,7 +186,10 @@ else()
 endif()
 
 if(WITH_QTKEYCHAIN)
-    find_package(QtKeychain QUIET)
+    # Installed copies (e.g. Homebrew) are single-architecture
+    if(NOT (APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES ";"))
+        find_package(QtKeychain QUIET)
+    endif()
     add_subdirectory(external/qtkeychain)
 else()
     message(STATUS "Building without QtKeyChain to store account credentials")
