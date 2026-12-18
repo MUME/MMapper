@@ -5,8 +5,10 @@
 
 #include "ansicombo.h"
 
+#include "../configuration/configuration.h"
 #include "../global/AnsiTextUtils.h"
 #include "../global/TextUtils.h"
+#include "../global/window_utils.h"
 
 #include <cassert>
 #include <memory>
@@ -27,21 +29,8 @@ AnsiCombo::AnsiCombo(QWidget *const parent)
     : super(parent)
 {}
 
-// The index of the extra entry, after "none" and the 16 colors.
+// The index of the extra entry, after "default" and the 16 colors.
 static constexpr const int CUSTOM_INDEX = 17;
-
-NODISCARD static QPixmap makeSwatch(const QColor &color)
-{
-    QPixmap pix(20, 20);
-    pix.fill(color);
-    // Draw border
-    {
-        QPainter paint(&pix);
-        paint.setPen(Qt::black);
-        paint.drawRect(0, 0, 19, 19);
-    }
-    return pix;
-}
 
 AnsiColorVariant AnsiCombo::getColor() const
 {
@@ -61,7 +50,7 @@ void AnsiCombo::setColor(const AnsiColorVariant &color)
     }
 
     m_custom = color;
-    const QIcon swatch = makeSwatch(mmqt::decodeColor(color, Qt::black, false));
+    const QIcon swatch = mmqt::makeColorSwatch(mmqt::decodeColor(color, Qt::black, false));
     const QString name = AnsiColorTables::getColorName(color);
     if (count() == CUSTOM_INDEX) {
         addItem(swatch, name);
@@ -75,15 +64,15 @@ void AnsiCombo::setColor(const AnsiColorVariant &color)
 NODISCARD static AnsiCombo::AnsiItem initAnsiItem(const AnsiColorTables::Entry &tableEntry,
                                                   const AnsiColor16LocationEnum mode)
 {
-    // The "no color" swatch's fill has no genuine ANSI color to draw, so it
-    // falls back to black for foreground and white for background, just to
-    // visually distinguish the two combos' "none" rows.
-    const auto defColor = mode == AnsiColor16LocationEnum::Foreground ? AnsiColor16Enum::black
-                                                                      : AnsiColor16Enum::white;
+    // The "default" row shows the client's own color, as the sample does.
+    const auto &client = getConfig().integratedClient;
+    const QColor defColor = mode == AnsiColor16LocationEnum::Foreground ? client.foregroundColor
+                                                                        : client.backgroundColor;
     AnsiCombo::AnsiItem retVal;
     retVal.color = tableEntry.color;
     retVal.loc = mode;
-    retVal.picture = makeSwatch(mmqt::toQColor(tableEntry.color.color.value_or(defColor)));
+    retVal.picture = mmqt::makeColorSwatch(
+        tableEntry.color.color.has_value() ? mmqt::toQColor(*tableEntry.color.color) : defColor);
     retVal.description = tableEntry.description;
     return retVal;
 }
@@ -136,8 +125,11 @@ void AnsiCombo::makeWidgetColoured(QWidget *const pWidget,
     // crucial call to have background filled
     pWidget->setAutoFillBackground(true);
 
-    palette.setColor(QPalette::Window, color.getBgColor());
-    palette.setColor(QPalette::WindowText, color.getFgColor());
+    // Unset colors are drawn in the client's own colors.
+    const auto &client = getConfig().integratedClient;
+    palette.setColor(QPalette::Window, mmqt::decodeColor(color.bg, client.backgroundColor, false));
+    palette.setColor(QPalette::WindowText,
+                     mmqt::decodeColor(color.fg, client.foregroundColor, false));
 
     pWidget->setPalette(palette);
     pWidget->setBackgroundRole(QPalette::Window);
@@ -159,7 +151,7 @@ void AnsiCombo::makeWidgetColoured(QWidget *const pWidget,
         const bool hasFg = !color.fg.hasDefaultColor();
 
         if (!hasFg && !hasBg) {
-            return QString("none");
+            return QString("default");
         } else if (hasFg && !hasBg) {
             return color.getFgName();
         } else if (!hasFg && hasBg) {

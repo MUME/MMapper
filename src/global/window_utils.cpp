@@ -5,11 +5,16 @@
 
 #include "utils.h"
 
+#include <QApplication>
+#include <QColorDialog>
 #include <QFont>
 #include <QFontDialog>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
 #include <QPoint>
+#include <QPushButton>
 #include <QScreen>
 #include <QString>
 #include <QWidget>
@@ -110,4 +115,44 @@ QFontDialog &mmqt::showFontDialog(QWidget *const parent,
     QObject::connect(dialog, &QFontDialog::fontSelected, dialog, std::move(onAccepted));
     dialog->open();
     return *dialog;
+}
+
+QColorDialog &mmqt::showColorDialog(QWidget *const parent,
+                                    const QColor &initial,
+                                    const QString &title,
+                                    std::function<void(const QColor &)> onAccepted)
+{
+    auto *const dialog = new QColorDialog(initial, parent);
+    dialog->setWindowTitle(title);
+    dialog->setOption(QColorDialog::DontUseNativeDialog);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    QObject::connect(dialog, &QColorDialog::colorSelected, dialog, std::move(onAccepted));
+    dialog->open();
+    return *dialog;
+}
+
+QPixmap mmqt::makeColorSwatch(const QColor &color)
+{
+    static constexpr int SIZE = 16;
+    const qreal ratio = qApp->devicePixelRatio();
+    QPixmap pix((QSizeF(SIZE, SIZE) * ratio).toSize());
+    pix.setDevicePixelRatio(ratio);
+    pix.fill(Qt::transparent);
+
+    QPainter painter(&pix);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::gray); // visible on both light and dark themes
+    painter.setBrush(color);
+    painter.drawRoundedRect(QRectF(0.5, 0.5, SIZE - 1, SIZE - 1), 3, 3);
+    return pix;
+}
+
+void mmqt::setButtonColor(QPushButton &button, const QColor &color)
+{
+    button.setFixedSize(32, 20);
+    button.setStyleSheet(QString("QPushButton { background-color: %1; border: 1px solid gray;"
+                                 " border-radius: 4px; }"
+                                 "QPushButton:hover { border-color: palette(highlight); }"
+                                 "QPushButton:focus { border: 2px solid palette(highlight); }")
+                             .arg(color.name()));
 }

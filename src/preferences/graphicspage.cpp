@@ -20,9 +20,7 @@
 
 static void setIconColor(QPushButton *const button, const XNamedColor &namedColor)
 {
-    QPixmap bgPix(16, 16);
-    bgPix.fill(namedColor.getColor().getQColor());
-    button->setIcon(QIcon(bgPix));
+    mmqt::setButtonColor(deref(button), namedColor.getColor().getQColor());
 }
 
 GraphicsPage::GraphicsPage(QWidget *parent)
@@ -35,19 +33,15 @@ GraphicsPage::GraphicsPage(QWidget *parent)
 
     connect(ui->bgChangeColor, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.backgroundColor, ui->bgChangeColor);
-        graphicsSettingsChanged();
     });
     connect(ui->darkPushButton, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.roomDarkColor, ui->darkPushButton);
-        graphicsSettingsChanged();
     });
     connect(ui->darkLitPushButton, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.roomDarkLitColor, ui->darkLitPushButton);
-        graphicsSettingsChanged();
     });
     connect(ui->connectionNormalPushButton, &QAbstractButton::clicked, this, [this]() {
         changeColorClicked(setConfig().canvas.connectionNormalColor, ui->connectionNormalPushButton);
-        graphicsSettingsChanged();
     });
     connect(ui->antialiasingSamplesComboBox,
             &QComboBox::currentTextChanged,
@@ -76,29 +70,29 @@ GraphicsPage::GraphicsPage(QWidget *parent)
                     }
                 }
             });
-    connect(ui->trilinearFilteringCheckBox, &QCheckBox::stateChanged, this, [this](int /*unused*/) {
+    connect(ui->trilinearFilteringCheckBox, &QCheckBox::toggled, this, [this](bool /*unused*/) {
         setConfig().canvas.trilinearFiltering.set(ui->trilinearFilteringCheckBox->isChecked());
         graphicsSettingsChanged();
     });
 
-    connect(ui->drawUnsavedChanges, &QCheckBox::stateChanged, this, [this](int /*unused*/) {
+    connect(ui->drawUnsavedChanges, &QCheckBox::toggled, this, [this](bool /*unused*/) {
         setConfig().canvas.showUnsavedChanges.set(ui->drawUnsavedChanges->isChecked());
         graphicsSettingsChanged();
     });
     connect(ui->drawNeedsUpdate,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GraphicsPage::slot_drawNeedsUpdateStateChanged);
     connect(ui->drawNotMappedExits,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GraphicsPage::slot_drawNotMappedExitsStateChanged);
     connect(ui->drawDoorNames,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GraphicsPage::slot_drawDoorNamesStateChanged);
     connect(ui->drawUpperLayersTextured,
-            &QCheckBox::stateChanged,
+            &QCheckBox::toggled,
             this,
             &GraphicsPage::slot_drawUpperLayersTexturedStateChanged);
 
@@ -269,32 +263,37 @@ void GraphicsPage::syncMapFontButton()
 void GraphicsPage::changeColorClicked(XNamedColor &namedColor, QPushButton *const pushButton)
 {
     const QColor origColor = namedColor.getColor().getQColor();
-    const QColor newColor = QColorDialog::getColor(origColor, this);
-    if (newColor.isValid() && newColor != origColor) {
-        namedColor = Color(newColor);
-        setIconColor(pushButton, namedColor);
-    }
+    mmqt::showColorDialog(this,
+                          origColor,
+                          tr("Select Color"),
+                          [this, &namedColor, pushButton, origColor](const QColor &newColor) {
+                              if (newColor != origColor) {
+                                  namedColor = Color(newColor);
+                                  setIconColor(pushButton, namedColor);
+                                  graphicsSettingsChanged();
+                              }
+                          });
 }
 
-void GraphicsPage::slot_drawNeedsUpdateStateChanged(int /*unused*/)
+void GraphicsPage::slot_drawNeedsUpdateStateChanged(bool /*unused*/)
 {
     setConfig().canvas.showMissingMapId.set(ui->drawNeedsUpdate->isChecked());
     graphicsSettingsChanged();
 }
 
-void GraphicsPage::slot_drawNotMappedExitsStateChanged(int /*unused*/)
+void GraphicsPage::slot_drawNotMappedExitsStateChanged(bool /*unused*/)
 {
     setConfig().canvas.showUnmappedExits.set(ui->drawNotMappedExits->isChecked());
     graphicsSettingsChanged();
 }
 
-void GraphicsPage::slot_drawDoorNamesStateChanged(int /*unused*/)
+void GraphicsPage::slot_drawDoorNamesStateChanged(bool /*unused*/)
 {
     setConfig().canvas.drawDoorNames = ui->drawDoorNames->isChecked();
     graphicsSettingsChanged();
 }
 
-void GraphicsPage::slot_drawUpperLayersTexturedStateChanged(int /*unused*/)
+void GraphicsPage::slot_drawUpperLayersTexturedStateChanged(bool /*unused*/)
 {
     setConfig().canvas.drawUpperLayersTextured = ui->drawUpperLayersTextured->isChecked();
     graphicsSettingsChanged();

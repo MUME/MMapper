@@ -257,7 +257,7 @@
      <property name="title">
       <string>Colors</string>
      </property>
-     <layout class="QGridLayout" name="gridLayout_3">
+     <layout class="QGridLayout" name="gridLayout_3" columnstretch="0,1">
       <property name="leftMargin">
        <number>9</number>
       </property>
@@ -293,17 +293,23 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="1">
+      <item row="3" column="1" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="connectionNormalPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Normal Connection</string>
         </property>
        </widget>
       </item>
-      <item row="0" column="1">
+      <item row="0" column="1" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="bgChangeColor">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Background</string>
         </property>
        </widget>
       </item>
@@ -327,17 +333,23 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="1">
+      <item row="2" column="1" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="darkLitPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Light without Sundeath</string>
         </property>
        </widget>
       </item>
-      <item row="1" column="1">
+      <item row="1" column="1" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="darkPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Dark without Sundeath</string>
         </property>
        </widget>
       </item>

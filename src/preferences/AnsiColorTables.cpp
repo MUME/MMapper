@@ -13,6 +13,15 @@
 
 namespace AnsiColorTables {
 
+NODISCARD static QString getColor16Name(const AnsiColor16 color)
+{
+    if (color.isDefault()) {
+        return QStringLiteral("default");
+    }
+    const QString name = mmqt::toQStringUtf8(color.to_string_view());
+    return color.isHigh() ? QStringLiteral("bright %1").arg(name.toLower()) : name;
+}
+
 const std::vector<Entry> &colorTable()
 {
     static const std::vector<Entry> table = [] {
@@ -22,8 +31,7 @@ const std::vector<Entry> &colorTable()
         const auto add = [&result](const AnsiColor16 color) {
             Entry entry;
             entry.color = color;
-            entry.description = mmqt::toQStringUtf8(color.isDefault() ? "none"
-                                                                      : color.to_string_view());
+            entry.description = getColor16Name(color);
             result.push_back(std::move(entry));
         };
 
@@ -51,8 +59,7 @@ QString getColorName(const AnsiColorVariant &color)
             .arg(static_cast<int>(color.get256().color))
             .arg(mmqt::decodeColor(color.get256(), false).name());
     }
-    const AnsiColor16 c = toAnsiColor16(color);
-    return mmqt::toQStringUtf8(c.isDefault() ? "none" : c.to_string_view());
+    return getColor16Name(toAnsiColor16(color));
 }
 
 ParsedColor colorFromString(const QString &colString)

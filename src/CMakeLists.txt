@@ -921,9 +921,9 @@ list(FILTER mmapper_global_SRCS INCLUDE REGEX "global/")
 list(FILTER mmapper_SRCS EXCLUDE REGEX "map/")
 list(FILTER mmapper_SRCS EXCLUDE REGEX "global/")
 
-message("mmapper_SRCS=[${mmapper_SRCS}]")
-message("mmapper_global_SRCS=[${mmapper_global_SRCS}]")
-message("mmapper_map_SRCS=[${mmapper_map_SRCS}]")
+message(VERBOSE "mmapper_SRCS=[${mmapper_SRCS}]")
+message(VERBOSE "mmapper_global_SRCS=[${mmapper_global_SRCS}]")
+message(VERBOSE "mmapper_map_SRCS=[${mmapper_map_SRCS}]")
 
 add_library(mm_global STATIC ${mmapper_global_SRCS})
 add_library(mm_map STATIC ${mmapper_map_SRCS})
@@ -1550,7 +1550,7 @@ if(APPLE)
     add_custom_command(
         TARGET mmapper
         POST_BUILD
-        COMMAND ${MACDEPLOYQT_APP} ${CMAKE_CURRENT_BINARY_DIR}/mmapper.app "-libpath=${QTKEYCHAIN_LIBRARY_DIR}" -verbose=2
+        COMMAND ${MACDEPLOYQT_APP} ${CMAKE_CURRENT_BINARY_DIR}/mmapper.app "-libpath=${QTKEYCHAIN_LIBRARY_DIR}"
         WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
         COMMENT "Deploying the Qt Framework onto the bundle"
         VERBATIM

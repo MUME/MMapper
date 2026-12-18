@@ -14,7 +14,6 @@
 #include "tests.h"
 #include "utils.h"
 
-#include <array>
 #include <cassert>
 #include <charconv>
 #include <cstdint>
@@ -62,11 +61,23 @@ static_assert(ANSI256_GREY_END - ANSI256_GREY_START + 1 == 24);        // 24 lev
 
 // values from https://en.wikipedia.org/wiki/ANSI_escape_code#SGR_(Select_Graphic_Rendition)_parameters
 namespace wiki {
-constexpr std::array<uint8_t, 6> ansi_colors6{0x00, 0x57, 0x87, 0xAF, 0xD7, 0xFF};
-static constexpr const std::array<int, 24> ansi_greys24{
-    0x08, 0x12, 0x1C, 0x26, 0x30, 0x3A, 0x44, 0x4E, 0x58, 0x62, 0x6C, 0x76,
-    0x80, 0x8A, 0x94, 0x9E, 0xA8, 0xB2, 0xBC, 0xC6, 0xD0, 0xDA, 0xE4, 0xEE,
-};
+// same formula as xterm's 256colres.pl: 00, 5F, 87, AF, D7, FF
+NODISCARD static constexpr uint8_t ansi_color6(const int level)
+{
+    return static_cast<uint8_t>((level == 0) ? 0 : (55 + 40 * level));
+}
+static_assert(ansi_color6(0) == 0x00);
+static_assert(ansi_color6(1) == 0x5F);
+static_assert(ansi_color6(5) == 0xFF);
+
+// same formula as xterm's 256colres.pl: 08, 12, 1C, ..., E4, EE
+NODISCARD static constexpr uint8_t ansi_grey24(const int level)
+{
+    return static_cast<uint8_t>(8 + 10 * level);
+}
+static_assert(ansi_grey24(0) == 0x08);
+static_assert(ansi_grey24(1) == 0x12);
+static_assert(ansi_grey24(23) == 0xEE);
 
 } // namespace wiki
 
@@ -1007,63 +1018,52 @@ AnsiColorRGB toAnsiColorRGB(const AnsiColor16Enum e)
     return toAnsiColorRGB(c);
 }
 
-AnsiColorRGB toAnsiColorRGB(const AnsiColor256 ansiColor)
+// 0-15: named colors, whose RGB values depend on the color standard
+NODISCARD static constexpr AnsiColor16Enum namedAnsi256toEnum(const uint8_t ansi)
 {
-    const uint8_t ansi = ansiColor.color;
-
-    // 232-255: grayscale from black to white in 24 steps
-    if (ansi >= ANSI256_GREY_START) {
-        if ((false)) {
-            const auto c = static_cast<uint8_t>(
-                wiki::ansi_greys24[static_cast<size_t>(ansi - ANSI256_GREY_START)]);
-            return AnsiColorRGB{c, c, c};
-        } else {
-            const auto c = static_cast<uint8_t>((ansi - ANSI256_GREY_START) * 10 + 8);
-            return AnsiColorRGB{c, c, c};
-        }
-    }
-
-    // 16-231: 6 x 6 x 6 cube (216 colors): 16 + 36 * r + 6 * g + b
-    if (ansi >= ANSI256_RGB6_START) {
-        auto lut = [](int x) {
-            assert(isClamped(x, 0, 6));
-            return wiki::ansi_colors6[static_cast<size_t>(x)];
-        };
-
-        const int colors = ansi - ANSI256_RGB6_START;
-        assert(isClamped(colors, 0, 6 * 6 * 6 - 1));
-        const auto r = lut((colors / 36) % 6);
-        const auto g = lut((colors / 6) % 6);
-        const auto b = lut(colors % 6);
-        return AnsiColorRGB{r, g, b};
-    }
-
-    static const auto lookup = [](const uint8_t x) -> AnsiColor16Enum {
 #define X_CASE(n, lower, UPPER) \
     case (n): \
         return AnsiColor16Enum::lower; \
     case (n) + ANSI256_HI_OFFSET: \
         return AnsiColor16Enum::UPPER;
-        switch (x) {
-            XFOREACH_ANSI_COLOR_0_7(X_CASE)
-        default:
-            break;
-        }
-        assert(false);
-        return AnsiColor16Enum::red;
 
+    switch (ansi) {
+        XFOREACH_ANSI_COLOR_0_7(X_CASE)
+    default:
+        break;
+    }
+
+    assert(false);
+    return AnsiColor16Enum::red;
 #undef X_CASE
-    };
+}
 
-#if !(defined(__GNUC__) && __GNUC__ <= 8)
-    static_assert(lookup(0) == AnsiColor16Enum::black);
-    static_assert(lookup(7) == AnsiColor16Enum::white);
-    static_assert(lookup(8) == AnsiColor16Enum::BLACK);
-    static_assert(lookup(15) == AnsiColor16Enum::WHITE);
-#endif
+// 16-255: colors with fixed RGB values
+NODISCARD static constexpr AnsiColorRGB fixedAnsi256toRgb(const uint8_t ansi)
+{
+    assert(ansi >= ANSI256_RGB6_START);
 
-    const auto e = lookup(ansi);
-    return toAnsiColorRGB(e);
+    // 232-255: grayscale from black to white in 24 steps
+    if (ansi >= ANSI256_GREY_START) {
+        const auto c = wiki::ansi_grey24(ansi - ANSI256_GREY_START);
+        return AnsiColorRGB{c, c, c};
+    }
+
+    // 16-231: 6 x 6 x 6 cube (216 colors): 16 + 36 * r + 6 * g + b
+    const int colors = ansi - ANSI256_RGB6_START;
+    const auto r = wiki::ansi_color6((colors / 36) % 6);
+    const auto g = wiki::ansi_color6((colors / 6) % 6);
+    const auto b = wiki::ansi_color6(colors % 6);
+    return AnsiColorRGB{r, g, b};
+}
+
+AnsiColorRGB toAnsiColorRGB(const AnsiColor256 ansiColor)
+{
+    const uint8_t ansi = ansiColor.color;
+    if (ansi >= ANSI256_RGB6_START) {
+        return fixedAnsi256toRgb(ansi);
+    }
+    return toAnsiColorRGB(namedAnsi256toEnum(ansi));
 }
 
 QColor mmqt::ansi256toRgb(const int ansi)
@@ -1111,133 +1111,77 @@ void mmqt::reverseInPlace(QColor &color)
     color.setBlue(255 - color.blue());
 }
 
+// Returns the level (0 to 5) of the closest color cube value.
+//
+// NOTE: sRGB values are already roughly perceptually uniform, so the cutoff between
+// adjacent values is just their midpoint; averaging in linear color space would be
+// appropriate for blending, but here it would make dark colors too dark.
+NODISCARD static constexpr int closestColor6(const int x)
+{
+    for (int level = 0; level < 5; ++level) {
+        if (2 * x < wiki::ansi_color6(level) + wiki::ansi_color6(level + 1)) {
+            return level;
+        }
+    }
+    return 5;
+}
+
+// Same approach as tmux's colour_find_rgb(): find the closest color in the 6x6x6 cube and
+// the closest grey, and then pick whichever is closer to the requested color.
+NODISCARD static constexpr int closestAnsi256(const int r, const int g, const int b)
+{
+    const int red = closestColor6(r);
+    const int green = closestColor6(g);
+    const int blue = closestColor6(b);
+
+    const int average = (r + g + b) / 3;
+    const int greyLevel = (average > 238) ? 23 : ((average < 3) ? 0 : ((average - 3) / 10));
+    const int grey = wiki::ansi_grey24(greyLevel);
+
+    const auto distanceSquared = [r, g, b](const int r2, const int g2, const int b2) -> int {
+        return (r - r2) * (r - r2) + (g - g2) * (g - g2) + (b - b2) * (b - b2);
+    };
+
+    const int cubeDistance = distanceSquared(wiki::ansi_color6(red),
+                                             wiki::ansi_color6(green),
+                                             wiki::ansi_color6(blue));
+    if (distanceSquared(grey, grey, grey) < cubeDistance) {
+        return ANSI256_GREY_START + greyLevel;
+    }
+    return ANSI256_RGB6_START + 36 * red + 6 * green + blue;
+}
+static_assert(closestAnsi256(0, 0, 0) == ANSI256_RGB6_START);
+static_assert(closestAnsi256(255, 255, 255) == ANSI256_RGB6_END);
+static_assert(closestAnsi256(8, 8, 8) == ANSI256_GREY_START);
+static_assert(closestAnsi256(238, 238, 238) == ANSI256_GREY_END);
+static_assert(closestAnsi256(95, 95, 95) == 59); // exact match in the cube
+static_assert(closestAnsi256(60, 60, 60) == 237);
+static_assert(closestAnsi256(60, 60, 61) == 237); // almost grey
+
+// Every ansi256 color must survive a round trip: 0-15 by name, and 16-255 by RGB value.
+static_assert([]() -> bool {
+    for (int i = 0; i < 256; ++i) {
+        const auto ansi = static_cast<uint8_t>(i);
+        if (ansi < ANSI256_RGB6_START) {
+            if (toAnsiColor256(namedAnsi256toEnum(ansi)).color != ansi) {
+                return false;
+            }
+        } else {
+            const AnsiColorRGB rgb = fixedAnsi256toRgb(ansi);
+            if (closestAnsi256(rgb.r, rgb.g, rgb.b) != i) {
+                return false;
+            }
+        }
+    }
+    return true;
+}());
+
 int rgbToAnsi256(int r, int g, int b)
 {
-    // REVISIT: check for exact match to color table?
-
     clamp255Inplace(r);
     clamp255Inplace(g);
     clamp255Inplace(b);
-
-    // we initially used
-    // https://stackoverflow.com/questions/15682537/ansi-color-specific-rgb-sequence-bash
-    // which uses Math.round(((r - 8) / 247) * 24) + 232,
-    // but that doesn't match the values found in
-    // https://en.wikipedia.org/wiki/ANSI_escape_code#SGR_(Select_Graphic_Rendition)_parameters
-
-    if (r == g && g == b) {
-        static auto conv = [](const int n) -> int {
-            if (n < 3) {
-                return ANSI256_RGB6_START; // rgb6(0x0x0) = black
-            } else if (n > 243) {
-                return ANSI256_RGB6_END; // rgb6(5x5x5) = white
-            }
-            return ANSI256_GREY_START + std::clamp((n - 3) / 10, 0, 23);
-        };
-
-        auto test_conv = []() -> bool {
-            const auto size = wiki::ansi_greys24.size();
-            if (size != 24) {
-                return false;
-            }
-            for (size_t i = 0; i < size; ++i) {
-                if (wiki::ansi_greys24[i] != static_cast<int>(8 + 10 * i)) {
-                    return false;
-                }
-                if (conv(wiki::ansi_greys24[i]) != ANSI256_GREY_START + static_cast<int>(i)) {
-                    return false;
-                }
-            }
-            return true;
-        };
-        static_assert(test_conv());
-
-        //
-        // 8 -> 0
-        // 12 rounds down
-        // 13 rounds up...
-        // 18 -> 1
-        // 23 rounds up
-
-        // 0..2 = 3 black values
-        static_assert(conv(0) == 16);
-        static_assert(conv(2) == 16);
-        //
-        static_assert(conv(3) == 232);
-        static_assert(conv(8) == 232);
-        static_assert(conv(12) == 232);
-        //
-        static_assert(conv(13) == 233);
-        static_assert(conv(18) == 233);
-        static_assert(conv(22) == 233);
-        //
-        static_assert(conv(23) == 234);
-        //
-        // ...
-        //
-        static_assert(conv(223) == 254);
-        static_assert(0xe4 == 228);
-        static_assert(conv(228) == 254);
-        static_assert(conv(232) == 254);
-        //
-        static_assert(conv(233) == 255);
-        static_assert(0xEE == 238);
-        static_assert(conv(238) == 255);
-        static_assert(conv(243) == 255);
-
-        // 244-255 = 12 white values
-        static_assert(conv(244) == 231);
-        static_assert(conv(255) == 231);
-        return conv(r);
-    }
-
-    static auto shrink05 = [](int x) -> int {
-        // NOTE: cutoffs between color values a and b were computed based on average position
-        // in linear color space using the approximation
-        //   `255 * sqrt( ( (a/255)^2 + (b/255)^2 ) / 2 )`
-        // based on the notion that (sRGB/255)^2 is approximately linear.
-        //
-        // Feel free to pick better cutoffs if you feel like using the correct sRGB to linear,
-        // or pick whatever you feel like, as long as the transform is roundtrip-stable.
-        assert(isClamped(x, 0, 255));
-        if (x < 157) {
-            if (x < 62) {
-                return 0;
-            }
-            if (x < 114) {
-                return 1;
-            }
-            return 2;
-        } else {
-            if (x < 197) { // or 196?
-                return 3;
-            }
-            if (x < 236) {
-                return 4;
-            }
-            return 5;
-        }
-    };
-
-    auto test_shrink05 = []() -> bool {
-        const auto size = wiki::ansi_colors6.size();
-        if (size != 6) {
-            return false;
-        }
-        for (size_t i = 0; i < size; ++i) {
-            if (shrink05(wiki::ansi_colors6[i]) != static_cast<int>(i)) {
-                return false;
-            }
-        }
-        return true;
-    };
-    static_assert(test_shrink05());
-
-    const int red = shrink05(r);
-    const int green = shrink05(g);
-    const int blue = shrink05(b);
-
-    return ANSI256_RGB6_START + 36 * red + 6 * green + blue;
+    return closestAnsi256(r, g, b);
 }
 
 AnsiColor256 toAnsiColor256(const AnsiColorRGB c)
@@ -1513,20 +1457,7 @@ NODISCARD static AnsiColor16Enum getClosestMatchInColorSpace(const AnsiColorRGB 
 AnsiColor16Enum toAnsiColor16Enum(const AnsiColor256 ansi256)
 {
     if (ansi256.color < ANSI256_RGB6_START) {
-#define X_CASE(N, lower, UPPER) \
-    case (N): \
-        return AnsiColor16Enum::lower; \
-    case (N) + 8: \
-        return AnsiColor16Enum::UPPER;
-        switch (ansi256.color) {
-            XFOREACH_ANSI_COLOR_0_7(X_CASE)
-            //
-        default:
-            break;
-        }
-#undef X_CASE
-        assert(false);
-        std::abort();
+        return namedAnsi256toEnum(ansi256.color);
     }
 
     const auto rgb = toAnsiColorRGB(ansi256);
@@ -2569,62 +2500,7 @@ void testAnsiTextUtils()
 #undef X_CHECK
     }
 
-    bool failed = false;
-
-    {
-        for (int i = 0; i < ANSI256_RGB6_START; ++i) {
-            const AnsiColor256 input{static_cast<uint8_t>(i)};
-            const AnsiColor16Enum output = toAnsiColor16Enum(input);
-            const AnsiColor256 roundTrip = toAnsiColor256(output);
-
-            if (input == roundTrip) {
-                continue;
-            }
-
-            failed = true;
-            os << "WARNING: round-trip-failure: " << input << " converts to " << AnsiColor16{output}
-               << ", which converts back to " << roundTrip << ".\n";
-        }
-
-        for (int i = 0; i < 256; ++i) {
-            const AnsiColor256 input{static_cast<uint8_t>(i)};
-            const AnsiColorRGB output = toAnsiColorRGB(input);
-            const AnsiColor256 roundTrip = toAnsiColor256(output);
-
-            if (input == roundTrip) {
-                continue;
-            }
-
-            const bool shouldWarn = std::invoke([input, roundTrip]() -> bool {
-                switch (input.color) {
-                case 59:
-                    return roundTrip.color != 240;
-                case 102:
-                    return roundTrip.color != 245;
-                case 145:
-                    return roundTrip.color != 249;
-                case 188:
-                    return roundTrip.color != 253;
-                default:
-                    return input.color >= ANSI256_RGB6_START;
-                }
-            });
-
-            // values < 16 aren't expected to be able to round-trip.
-            os << (shouldWarn ? "WARNING: round-trip-failure" : "INFO");
-            os << ": " << input;
-            os << " converts to " << output;
-            os << ", which converts back to " << roundTrip;
-            os << ".\n";
-
-            if (shouldWarn) {
-                failed = true;
-            }
-        }
-    }
-
     MMLOG() << std::move(os).str();
-    TEST_ASSERT(!failed);
 
     test_itu();
     test_ansi_parse();

@@ -4,11 +4,12 @@
 #include "grouppage.h"
 
 #include "../configuration/configuration.h"
+#include "../global/utils.h"
+#include "../global/window_utils.h"
 #include "ui_grouppage.h"
 
 #include <QCheckBox>
-#include <QColorDialog>
-#include <QPixmap>
+#include <QColor>
 #include <QPushButton>
 
 GroupPage::GroupPage(QWidget *const parent)
@@ -19,7 +20,7 @@ GroupPage::GroupPage(QWidget *const parent)
 
     connect(ui->yourColorPushButton, &QPushButton::clicked, this, &GroupPage::slot_chooseColor);
 
-    connect(ui->npcOverrideColorCheckBox, &QCheckBox::stateChanged, this, [this](int checked) {
+    connect(ui->npcOverrideColorCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
         setConfig().groupManager.npcColorOverride = checked;
         emit sig_groupSettingsChanged();
     });
@@ -28,11 +29,11 @@ GroupPage::GroupPage(QWidget *const parent)
             this,
             &GroupPage::slot_chooseNpcOverrideColor);
 
-    connect(ui->npcSortBottomCheckbox, &QCheckBox::stateChanged, this, [this](int checked) {
+    connect(ui->npcSortBottomCheckbox, &QCheckBox::toggled, this, [this](bool checked) {
         setConfig().groupManager.npcSortBottom = checked;
         emit sig_groupSettingsChanged();
     });
-    connect(ui->npcHideCheckbox, &QCheckBox::stateChanged, this, [this](int checked) {
+    connect(ui->npcHideCheckbox, &QCheckBox::toggled, this, [this](bool checked) {
         setConfig().groupManager.npcHide = checked;
         emit sig_groupSettingsChanged();
     });
@@ -49,14 +50,10 @@ void GroupPage::slot_loadConfig()
 {
     const auto &settings = getConfig().groupManager;
 
-    QPixmap yourPix(16, 16);
-    yourPix.fill(settings.color);
-    ui->yourColorPushButton->setIcon(QIcon(yourPix));
+    mmqt::setButtonColor(deref(ui->yourColorPushButton), settings.color);
 
     ui->npcOverrideColorCheckBox->setChecked(settings.npcColorOverride);
-    QPixmap npcOverridePix(16, 16);
-    npcOverridePix.fill(settings.npcColor);
-    ui->npcOverrideColorPushButton->setIcon(QIcon(npcOverridePix));
+    mmqt::setButtonColor(deref(ui->npcOverrideColorPushButton), settings.npcColor);
 
     ui->npcSortBottomCheckbox->setChecked(settings.npcSortBottom);
     ui->npcHideCheckbox->setChecked(settings.npcHide);
@@ -64,26 +61,24 @@ void GroupPage::slot_loadConfig()
 
 void GroupPage::slot_chooseColor()
 {
-    const QColor color = QColorDialog::getColor(getConfig().groupManager.color,
-                                                this,
-                                                tr("Select Your Color"));
-
-    if (color.isValid()) {
-        setConfig().groupManager.color = color;
-        slot_loadConfig();
-        emit sig_groupSettingsChanged();
-    }
+    mmqt::showColorDialog(this,
+                          getConfig().groupManager.color,
+                          tr("Select Your Color"),
+                          [this](const QColor &color) {
+                              setConfig().groupManager.color = color;
+                              slot_loadConfig();
+                              emit sig_groupSettingsChanged();
+                          });
 }
 
 void GroupPage::slot_chooseNpcOverrideColor()
 {
-    const QColor color = QColorDialog::getColor(getConfig().groupManager.npcColor,
-                                                this,
-                                                tr("Select NPC Override Color"));
-
-    if (color.isValid()) {
-        setConfig().groupManager.npcColor = color;
-        slot_loadConfig();
-        emit sig_groupSettingsChanged();
-    }
+    mmqt::showColorDialog(this,
+                          getConfig().groupManager.npcColor,
+                          tr("Select NPC Override Color"),
+                          [this](const QColor &color) {
+                              setConfig().groupManager.npcColor = color;
+                              slot_loadConfig();
+                              emit sig_groupSettingsChanged();
+                          });
 }

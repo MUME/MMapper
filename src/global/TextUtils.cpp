@@ -77,7 +77,11 @@ namespace mmqt {
 int findTrailingWhitespace(const QStringView line)
 {
     static const QRegularExpression trailingWhitespaceRegex(R"([[:space:]]+$)");
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    auto m = trailingWhitespaceRegex.matchView(line);
+#else
     auto m = trailingWhitespaceRegex.match(line);
+#endif
     if (!m.hasMatch()) {
         return -1;
     }
@@ -162,7 +166,11 @@ void foreach_regex(const QRegularExpression &regex,
                    const std::function<void(const QStringView match)> &callback_match,
                    const std::function<void(const QStringView between)> &callback_between)
 {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    auto it = regex.globalMatchView(text);
+#else
     auto it = regex.globalMatch(text);
+#endif
     qsizetype pos = 0;
     auto end = text.length();
     while (it.hasNext()) {
