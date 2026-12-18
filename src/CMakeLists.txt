@@ -1167,7 +1167,7 @@ if(USE_TIDY)
         message(STATUS "clang-tidy found: ${CLANG_TIDY_EXE}")
         set(DO_CLANG_TIDY "${CLANG_TIDY_EXE}")
         set_target_properties(
-            mmapper PROPERTIES
+            mmapper mm_shared PROPERTIES
             CXX_CLANG_TIDY "${DO_CLANG_TIDY}"
         )
     endif()
@@ -1188,7 +1188,7 @@ if(USE_IWYU)
                         -Xiwyu "--mapping_file=${IWYU_MAP_FILE}"
         )
         set_target_properties(
-                mmapper PROPERTIES
+                mmapper mm_shared PROPERTIES
                 CXX_INCLUDE_WHAT_YOU_USE "${IWYU_PATH_AND_OPTIONS}"
         )
     endif()
