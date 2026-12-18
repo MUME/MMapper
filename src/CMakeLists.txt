@@ -804,6 +804,14 @@ set(mmapper_DATA
 # Sources shared between the executable and tests (see tests/CMakeLists.txt).
 # Compiled once here; both the exe and test executables link this library.
 set(mm_shared_SRCS
+    configuration/configuration.cpp
+    configuration/configuration.h
+    configuration/GroupConfig.cpp
+    configuration/GroupConfig.h
+    observer/gameobserver.cpp
+    observer/gameobserver.h
+    proxy/GmcpMessage.cpp
+    proxy/GmcpMessage.h
     font/GlyphAtlas.cpp
     font/GlyphAtlas.h
     clock/ClockStrings.cpp
