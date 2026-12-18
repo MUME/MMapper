@@ -194,6 +194,8 @@ else()
 endif()
 
 add_subdirectory(external/glm)
+# GLM 1.0 errors out on glm/gtx/* headers unless this is defined (0.9.9.x only warned)
+add_compile_definitions(GLM_ENABLE_EXPERIMENTAL)
 add_subdirectory(external/immer)
 
 # Extract git branch and revision
