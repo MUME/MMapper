@@ -26,6 +26,19 @@ static constexpr const double CLIENT_HEIGHT_FRACTION = 0.55;
 // enough for a finger.
 static constexpr const double TAB_FONT_SCALE = 1.4;
 
+// How panels may be moved. Expanded, they go on any side and are split side by
+// side or stacked within a side (AllowNestedDocks), not only tabbed together; with
+// GroupedDragging a tab can be dragged out of its tab strip on its own, a panel's
+// title bar moves its whole tab group, and a floating window can hold several
+// tabbed panels. Compact is a predefined layout with nothing to drag: Qt's default.
+NODISCARD constexpr QMainWindow::DockOptions dockOptions(const bool compact) noexcept
+{
+    constexpr QMainWindow::DockOptions predefined = QMainWindow::AnimatedDocks
+                                                    | QMainWindow::AllowTabbedDocks;
+    return compact ? predefined
+                   : predefined | QMainWindow::AllowNestedDocks | QMainWindow::GroupedDragging;
+}
+
 NODISCARD constexpr bool isCompact(const QSize size) noexcept
 {
     return size.width() < MIN_WIDTH || size.height() < MIN_HEIGHT;

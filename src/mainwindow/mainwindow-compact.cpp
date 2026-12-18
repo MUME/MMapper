@@ -263,6 +263,7 @@ void MainWindow::applyPanelScrollGesture(const bool compact)
 
 void MainWindow::applyCompactChrome(const bool compact)
 {
+    setDockOptions(CompactLayout::dockOptions(compact));
     deref(m_clientWidget).setCompactLayout(compact);
     applyPanelScrollGesture(compact);
     deref(m_mapWindow).setScrollBarsSuppressed(compact);
