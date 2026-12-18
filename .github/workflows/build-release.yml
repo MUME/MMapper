@@ -28,6 +28,12 @@ jobs:
         submodules: true
     - name: ccache
       uses: hendrikmuhs/ccache-action@v1.2
+      env:
+        # On macOS it runs brew install ccache: don't refresh Homebrew or
+        # upgrade what the image already has (slow, can mean building
+        # from source on Intel).
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
       with:
         create-symlink: ${{ runner.os != 'Windows' }}
         key: ${{ github.job }}-${{ matrix.os }}
