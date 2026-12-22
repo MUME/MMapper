@@ -270,5 +270,3 @@ void TestFilenames::seasonalConfigRoundTripAndSanitization()
 }
 
 QTEST_MAIN(TestFilenames)
-
-#include "TestFilenames.moc"
