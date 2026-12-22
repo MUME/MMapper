@@ -5,6 +5,7 @@ if(WITH_MAP_UPPER STREQUAL "OFF" OR WITH_MAP_UPPER STREQUAL "FALSE")
 else()
     set(MAP_DOWNLOAD_DIR "${CMAKE_BINARY_DIR}/map")
     set(MAP_FILE "${MAP_DOWNLOAD_DIR}/arda")
+    set(MAP_ASSETS_STAMP "${MAP_DOWNLOAD_DIR}/CMakeLists.txt.assets_stamp")
     set(MAP_TARGET_DEPENDENCY "")
 
     file(MAKE_DIRECTORY "${MAP_DOWNLOAD_DIR}")
@@ -38,17 +39,20 @@ else()
             CONFIGURE_COMMAND ""
             BUILD_COMMAND ""
             UPDATE_COMMAND ""
+            LOG_DOWNLOAD ON
+            LOG_OUTPUT_ON_FAILURE ON
             INSTALL_COMMAND ${CMAKE_COMMAND} -E copy_if_different <SOURCE_DIR>/arda.xml "${MAP_FILE}"
 
             BUILD_BYPRODUCTS "${MAP_FILE}"
         )
+        include(${CMAKE_SOURCE_DIR}/cmake/ExpireStaleDownload.cmake)
+        expire_stale_download(map_repo "${MAP_SCHEMA}" "${MAP_ASSETS_STAMP}")
         set(MAP_TARGET_DEPENDENCY map_repo)
     endif()
 
     # For all platforms: copy map to the sideloaded assets directory
     set(MAP_ASSETS_DIR "${CMAKE_BINARY_DIR}/${ASSETS_NAME}/map")
     set(MAP_ASSETS_FILE "${MAP_ASSETS_DIR}/arda")
-    set(MAP_ASSETS_STAMP "${MAP_DOWNLOAD_DIR}/CMakeLists.txt.assets_stamp")
     file(MAKE_DIRECTORY "${MAP_ASSETS_DIR}")
     add_custom_command(
         OUTPUT "${MAP_ASSETS_STAMP}"
