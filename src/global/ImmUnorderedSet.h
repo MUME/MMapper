@@ -7,8 +7,17 @@
 
 #include <stdexcept>
 
+// immer over-allocates its nodes to store more values than their declared one-element buffers,
+// which gcc's optimizer misreports as an overflow, even though immer is a system include.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
 #include <immer/algorithm.hpp>
 #include <immer/set.hpp>
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 template<typename T>
 struct NODISCARD ImmUnorderedSet final
