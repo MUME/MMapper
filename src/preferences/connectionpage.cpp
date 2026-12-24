@@ -7,7 +7,6 @@
 #include "../proxy/ServerAddress.h"
 #include "ui_connectionpage.h"
 
-#include <QSslSocket>
 #include <QtWidgets>
 
 ConnectionPage::ConnectionPage(QWidget *const parent)
@@ -90,12 +89,7 @@ void ConnectionPage::slot_loadConfig()
 #ifdef Q_OS_WASM
     ui->encryptionCheckBox->setChecked(true);
 #else
-    if (!QSslSocket::supportsSsl() && NO_WEBSOCKET) {
-        ui->encryptionCheckBox->setEnabled(false);
-        ui->encryptionCheckBox->setChecked(false);
-    } else {
-        ui->encryptionCheckBox->setChecked(connection.tlsEncryption);
-    }
+    ui->encryptionCheckBox->setChecked(connection.tlsEncryption);
 #endif
     ui->requireVerifiedCheckBox->setChecked(connection.requireVerified);
     ui->proxyListensOnAnyInterfaceCheckBox->setChecked(connection.proxyListensOnAnyInterface);

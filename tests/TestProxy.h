@@ -29,4 +29,5 @@ private Q_SLOTS:
     static void webSocketUrlTest();
     static void certificateTest();
     static void webSocketFallbackTest();
+    static void unencryptedTest();
 };

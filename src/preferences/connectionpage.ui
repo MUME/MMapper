@@ -23,7 +23,7 @@
       <item>
        <widget class="QCheckBox" name="encryptionCheckBox">
         <property name="toolTip">
-         <string>Require that your connection to MUME is always secure</string>
+         <string>Disable only for test servers without encryption</string>
         </property>
         <property name="text">
          <string>Require encryption</string>

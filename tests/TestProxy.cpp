@@ -5,6 +5,7 @@
 
 #include "../src/configuration/configuration.h"
 #include "../src/global/TextUtils.h"
+#include "../src/global/io.h"
 #include "../src/proxy/GmcpMessage.h"
 #include "../src/proxy/GmcpModule.h"
 #include "../src/proxy/GmcpUtils.h"
@@ -24,6 +25,7 @@
 #include <QSslKey>
 #include <QSslSocket>
 #include <QTcpServer>
+#include <QTcpSocket>
 #ifndef MMAPPER_NO_WEBSOCKET
 #include <QWebSocketServer>
 #endif
@@ -571,9 +573,95 @@ void TestProxy::webSocketFallbackTest()
     QVERIFY(socket.isVerified());
     socket.disconnectFromHost();
     QVERIFY(waitFor([&]() { return !socket.isVerified(); }));
+
+    // there's no reason to offer an unencrypted connection if the fallback was encrypted
+    QTcpServer plain;
+    connect(&plain, &QTcpServer::newConnection, &plain, [&plain]() {
+        while (auto *const client = plain.nextPendingConnection()) {
+            client->write("Welcome\r\n");
+        }
+    });
+    QVERIFY(plain.listen(QHostAddress::LocalHost));
+    settings.remotePort = plain.serverPort();
+    settings.webSocketUrl = QString("wss://localhost:%1/test/").arg(server.serverPort());
+    settings.tlsEncryption = false;
+    socket.connectToHost();
+    QVERIFY(waitFor([&]() { return outputs.connected == 2; }));
+    QVERIFY(!socket.shouldOfferUnencrypted());
+    socket.disconnectFromHost();
+    settings.tlsEncryption = true;
+
     QSslConfiguration::setDefaultConfiguration(oldConfig);
     settings.webSocketUrl.clear();
 #endif
+}
+
+void TestProxy::unencryptedTest()
+{
+    if (!QSslSocket::supportsSsl()) {
+        QSKIP("Built without TLS support");
+    }
+
+    // a server that isn't using encryption
+    QTcpServer server;
+    // only from the latest connection; data from earlier ones may still arrive late
+    QByteArray received;
+    const QTcpSocket *latest = nullptr;
+    connect(&server, &QTcpServer::newConnection, &server, [&server, &received, &latest]() {
+        while (auto *const socket = server.nextPendingConnection()) {
+            latest = socket;
+            received.clear();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket, &received, &latest]() {
+                const QByteArray data = socket->readAll();
+                if (socket == latest) {
+                    received += data;
+                }
+            });
+            socket->write("Welcome\r\n");
+        }
+    });
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+
+    auto &settings = setConfig().connection;
+    // not "localhost", because Qt gets stuck on macOS if its IPv6 address refuses the connection
+    settings.remoteServerName = "127.0.0.1";
+    settings.remotePort = server.serverPort();
+    settings.webSocketUrl.clear();
+
+    TestSocketOutputs outputs;
+    MumeFallbackSocket socket{nullptr, outputs};
+
+#ifndef Q_OS_WIN
+    QVERIFY(!io::isConnected(server.socketDescriptor()));
+#endif
+
+    // encryption is always attempted, and there's no automatic fallback
+    for (const bool required : {true, false}) {
+        settings.tlsEncryption = required;
+        outputs.errors = 0;
+        socket.connectToHost();
+        QVERIFY(waitFor([&]() { return outputs.errors == 1; }));
+        QCOMPARE(outputs.connected, 0);
+        QCOMPARE(socket.shouldOfferUnencrypted(), !required);
+    }
+
+    outputs.warnings = 0;
+    socket.connectToHostUnencrypted();
+    QVERIFY(waitFor([&]() { return outputs.connected == 1; }));
+    QCOMPARE(outputs.warnings, 1);
+    QVERIFY(!socket.isVerified());
+    socket.sendToMud(TelnetIacBytes{QByteArray{"hello"}});
+    std::ignore = waitFor([&]() { return received == QByteArray{"hello"}; });
+    QCOMPARE(received, QByteArray{"hello"});
+    socket.disconnectFromHost();
+
+    // an unreachable server isn't a reason to offer it
+    server.close();
+    outputs.errors = 0;
+    socket.connectToHost();
+    QVERIFY(waitFor([&]() { return outputs.errors == 1; }));
+    QVERIFY(!socket.shouldOfferUnencrypted());
+    settings.tlsEncryption = true;
 }
 
 QTEST_MAIN(TestProxy)
