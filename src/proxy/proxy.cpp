@@ -1058,7 +1058,7 @@ void Proxy::sendErrorToUser(const std::string_view msg)
     // but the encryption warnings were white on red,
     // so these errors should probably also white on red?
     const volatile bool useRed = true;
-    const auto color = useRed ? getRawAnsi(AnsiColor16Enum::white, AnsiColor16Enum::red)
+    const auto color = useRed ? getRawAnsi(AnsiColor16Enum::WHITE, AnsiColor16Enum::red)
                               : whiteOnCyan;
 
     auto aos = getSendToUserAnsiOstream();
