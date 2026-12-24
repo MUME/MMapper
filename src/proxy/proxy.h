@@ -18,6 +18,7 @@
 #include "TaggedBytes.h"
 
 #include <memory>
+#include <optional>
 #include <sstream>
 
 #include <QByteArray>
@@ -40,6 +41,7 @@ class MumeClock;
 class MumeFallbackSocket;
 class MumeXmlParser;
 class PasswordConfig;
+struct RejectedCertificate;
 class PrespammedPath;
 class ProxyMudConnectionApi;
 class ProxyUserGmcpApi;
@@ -156,6 +158,8 @@ private:
     };
 
     ServerStateEnum m_serverState = ServerStateEnum::Initialized;
+    /// The account whose password was requested from the keychain for the current connection.
+    std::optional<QString> m_autoLoginAccount;
 
 public:
     NODISCARD static QPointer<Proxy> allocInit(MapData &,
@@ -205,12 +209,15 @@ private:
 private:
     void onMudConnected();
     void onMudError(const QString &);
+    void onCertificateRejected(const RejectedCertificate &);
     void mudTerminatedConnection();
 
 private:
     friend ProxyMudConnectionApi;
     NODISCARD bool isConnected() const;
-    void connectToMud();
+    void connectToMud() { connectToMud(false); }
+    void connectToMudUnverified() { connectToMud(true); }
+    void connectToMud(bool unverified);
     void disconnectFromMud();
 
 private:

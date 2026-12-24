@@ -13,6 +13,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QSet>
 #include <QString>
 
@@ -53,6 +54,15 @@ QString escapeGmcpStringData(const QString &str)
         }
     }
     return result;
+}
+
+GmcpMessage makeCharLoginMessage(const QString &name, const QString &password)
+{
+    QJsonObject obj;
+    obj["name"] = name;
+    obj["password"] = password;
+    const QString json = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    return GmcpMessage{GmcpMessageTypeEnum::CHAR_LOGIN, GmcpJson{json}};
 }
 
 std::vector<GmcpMessage> makeCommChannelEnableMessages(const GmcpMessage &list)

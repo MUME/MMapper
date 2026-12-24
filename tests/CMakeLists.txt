@@ -117,12 +117,19 @@ set_target_properties(
 add_test(NAME TestParser COMMAND TestParser)
 
 # Proxy
-set(TestProxy_SRCS TestProxy.cpp)
+set(TestProxy_SRCS
+    TestProxy.cpp
+    ../src/proxy/mumesocket.cpp
+    ../src/proxy/mumesocket.h
+)
 add_executable(TestProxy ${TestProxy_SRCS})
 add_dependencies(TestProxy mm_shared)
 target_link_libraries(TestProxy mm_shared Qt6::Test coverage_config
         mm_map
 )
+if(WITH_WEBSOCKET)
+    target_link_libraries(TestProxy Qt6::WebSockets)
+endif()
 target_include_directories(TestProxy PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_sources(TestProxy PRIVATE ${CMAKE_BINARY_DIR}/src/Version.cpp)
 set_target_properties(

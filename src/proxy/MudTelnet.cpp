@@ -446,9 +446,7 @@ void MudTelnet::virt_receiveNewEnviron(const TelnetNewEnvironBytes &data)
 
 void MudTelnet::onLoginCredentials(const QString &name, const QString &password)
 {
-    sendGmcpMessage(
-        GmcpMessage(GmcpMessageTypeEnum::CHAR_LOGIN,
-                    GmcpJson{QString(R"({ "name": "%1", "password": "%2" })").arg(name, password)}));
+    sendGmcpMessage(GmcpUtils::makeCharLoginMessage(name, password));
 }
 
 void MudTelnet::virt_sendToMapper(const RawBytes &data, const bool goAhead)

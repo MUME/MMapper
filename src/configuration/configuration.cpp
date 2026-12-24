@@ -309,6 +309,7 @@ ConstString KEY_ROOM_DESC_ANSI_COLOR = "Room desc ansi color";
 ConstString KEY_ROOM_MATCHING_TOLERANCE = "room matching tolerance";
 ConstString KEY_ROOM_NAME_ANSI_COLOR = "Room name ansi color";
 ConstString KEY_ROWS = "Rows";
+ConstString KEY_REQUIRE_VERIFIED = "Require verified server";
 ConstString KEY_RUN_FIRST_TIME = "Run first time";
 ConstString KEY_SERVER_NAME = "Server name";
 ConstString KEY_SHOW_HIDDEN_EXIT_FLAGS = "Show hidden exit flags";
@@ -758,6 +759,7 @@ void Configuration::ConnectionSettings::read(const QSettings &conf)
 #else
     tlsEncryption = true;
 #endif
+    requireVerified = conf.value(KEY_REQUIRE_VERIFIED, true).toBool();
     proxyConnectionStatus = conf.value(KEY_PROXY_CONNECTION_STATUS, false).toBool();
     proxyListensOnAnyInterface = conf.value(KEY_PROXY_LISTENS_ON_ANY_INTERFACE, false).toBool();
 }
@@ -1076,6 +1078,7 @@ void Configuration::ConnectionSettings::write(QSettings &conf) const
     conf.setValue(KEY_MUME_REMOTE_PORT, static_cast<int>(remotePort));
     conf.setValue(KEY_PROXY_LOCAL_PORT, static_cast<int>(localPort));
     conf.setValue(KEY_TLS_ENCRYPTION, tlsEncryption);
+    conf.setValue(KEY_REQUIRE_VERIFIED, requireVerified);
     conf.setValue(KEY_PROXY_CONNECTION_STATUS, proxyConnectionStatus);
     conf.setValue(KEY_PROXY_LISTENS_ON_ANY_INTERFACE, proxyListensOnAnyInterface);
 }
