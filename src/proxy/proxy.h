@@ -210,14 +210,18 @@ private:
     void onMudConnected();
     void onMudError(const QString &);
     void onCertificateRejected(const RejectedCertificate &);
+    void offerUnencrypted();
     void mudTerminatedConnection();
 
 private:
     friend ProxyMudConnectionApi;
     NODISCARD bool isConnected() const;
-    void connectToMud() { connectToMud(false); }
-    void connectToMudUnverified() { connectToMud(true); }
-    void connectToMud(bool unverified);
+    enum class NODISCARD ConnectModeEnum { Secure, Unverified, Unencrypted };
+    void connectToMud() { connectToMud(ConnectModeEnum::Secure); }
+    void connectToMudUnverified() { connectToMud(ConnectModeEnum::Unverified); }
+    void connectToMudUnencrypted() { connectToMud(ConnectModeEnum::Unencrypted); }
+    void connectToMud(ConnectModeEnum mode);
+    NODISCARD bool checkConnectMode(ConnectModeEnum mode);
     void disconnectFromMud();
 
 private:

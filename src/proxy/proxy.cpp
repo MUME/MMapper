@@ -60,6 +60,9 @@ constexpr const auto whiteOnCyan = getRawAnsi(AnsiColor16Enum::white, AnsiColor1
 constexpr const std::string_view REQUIRE_VERIFIED_HINT
     = "To allow this at your own risk, disable \"Require verified server\" under Advanced Connection in MMapper's preferences.";
 
+constexpr const std::string_view REQUIRE_ENCRYPTION_HINT
+    = "To allow this at your own risk, disable \"Require encryption\" under Advanced Connection in MMapper's preferences.";
+
 NODISCARD ProxyHost &getProxyHost(ConnectionListener &listener)
 {
     // dynamic cast can fail
@@ -536,7 +539,7 @@ void Proxy::allocMudTelnet()
             if (account.rememberLogin && !account.accountName.isEmpty() && account.accountPassword) {
                 if (!getProxy().getMudSocket().isVerified()) {
                     getProxy().sendStatusToUser(
-                        "Auto-login was skipped because the server's identity is not verified.");
+                        "Auto-login was skipped because the connection is not secure.");
                     return;
                 }
                 // fetch asynchronously from keychain
@@ -876,7 +879,16 @@ void Proxy::onMudError(const QString &errorStr)
     sendNewlineToUser();
     sendErrorToUser(mmqt::toStdStringUtf8(errorStr));
 
-    if (!getConfig().connection.proxyConnectionStatus) {
+    // This never terminates the user's connection, because the user has to be able to respond.
+    const bool offer = getMudSocket().shouldOfferUnencrypted();
+    const bool canEncrypt = MumeFallbackSocket::supportsEncryption();
+    if (offer) {
+        offerUnencrypted();
+    } else if (!canEncrypt && getConfig().connection.tlsEncryption) {
+        sendStatusToUser(REQUIRE_ENCRYPTION_HINT);
+    }
+
+    if (offer || !getConfig().connection.proxyConnectionStatus) {
         sendNewlineToUser();
         sendSyntaxHintToUser("You can type", "connect", "to reconnect again.");
         sendPromptToUser();
@@ -890,6 +902,26 @@ void Proxy::onMudError(const QString &errorStr)
         // Terminate connection
         deleteLater();
     }
+}
+
+void Proxy::offerUnencrypted()
+{
+    const auto &settings = getConfig().connection;
+    QString msg = QString("%1:%2 could not be reached with encryption. Without it, others can read"
+                          " everything you send and receive, including your password.")
+                      .arg(settings.remoteServerName)
+                      .arg(settings.remotePort);
+    if (MumeFallbackSocket::supportsEncryption()
+        && isLiveMume(settings.remoteServerName, settings.remotePort)) {
+        msg += " This is NOT normal for the live game, and someone may be blocking the encryption"
+               " on purpose.";
+    }
+    sendNewlineToUser();
+    sendWarningToUser(
+        AnsiWarningMessage{AnsiColor16Enum::WHITE, AnsiColor16Enum::red, "ENCRYPTION WARNING", msg});
+    sendSyntaxHintToUser("To take the risk, type",
+                         "connect unencrypted",
+                         "to connect anyway, without auto-login.");
 }
 
 void Proxy::onCertificateRejected(const RejectedCertificate &cert)
@@ -1006,7 +1038,40 @@ bool Proxy::isConnected() const
     return m_serverState == ServerStateEnum::Connected;
 }
 
-void Proxy::connectToMud(const bool unverified)
+bool Proxy::checkConnectMode(const ConnectModeEnum mode)
+{
+    const auto &settings = getConfig().connection;
+    switch (mode) {
+    case ConnectModeEnum::Secure:
+        return true;
+    case ConnectModeEnum::Unverified:
+        if (settings.requireVerified) {
+            sendErrorToUser("Your MMapper preferences require a verified server.");
+            sendStatusToUser(REQUIRE_VERIFIED_HINT);
+            return false;
+        }
+        if (!getMudSocket().canConnectUnverified()) {
+            sendErrorToUser("This server has no rejected certificate to accept.");
+            sendSyntaxHintToUser("Type", "connect", "to connect normally.");
+            return false;
+        }
+        return true;
+    case ConnectModeEnum::Unencrypted:
+        if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
+            sendErrorToUser("Unencrypted connections are not supported in the browser.");
+            return false;
+        }
+        if (settings.tlsEncryption) {
+            sendErrorToUser("Your MMapper preferences require encryption.");
+            sendStatusToUser(REQUIRE_ENCRYPTION_HINT);
+            return false;
+        }
+        return true;
+    }
+    std::abort();
+}
+
+void Proxy::connectToMud(const ConnectModeEnum mode)
 {
     switch (m_serverState) {
     case ServerStateEnum::Connecting:
@@ -1038,16 +1103,7 @@ void Proxy::connectToMud(const bool unverified)
             break;
         }
 
-        if (unverified && getConfig().connection.requireVerified) {
-            sendErrorToUser("Your MMapper preferences require a verified server.");
-            sendStatusToUser(REQUIRE_VERIFIED_HINT);
-            sendPromptToUser();
-            break;
-        }
-
-        if (unverified && !getMudSocket().canConnectUnverified()) {
-            sendErrorToUser("This server has no rejected certificate to accept.");
-            sendSyntaxHintToUser("Type", "connect", "to connect normally.");
+        if (!checkConnectMode(mode)) {
             sendPromptToUser();
             break;
         }
@@ -1055,10 +1111,16 @@ void Proxy::connectToMud(const bool unverified)
         sendStatusToUser("Connecting...");
         m_serverState = ServerStateEnum::Connecting;
         m_autoLoginAccount.reset();
-        if (unverified) {
-            getMudSocket().connectToHostUnverified();
-        } else {
+        switch (mode) {
+        case ConnectModeEnum::Secure:
             getMudSocket().connectToHost();
+            break;
+        case ConnectModeEnum::Unverified:
+            getMudSocket().connectToHostUnverified();
+            break;
+        case ConnectModeEnum::Unencrypted:
+            getMudSocket().connectToHostUnencrypted();
+            break;
         }
         break;
     }

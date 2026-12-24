@@ -87,6 +87,7 @@ MumeFallbackSocket::MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outpu
         case QAbstractSocket::ListeningState:
         case QAbstractSocket::ClosingState:
         default:
+            noteEncryptionFailure();
             m_socket.reset();
             onSocketError(QStringLiteral("Connection has timed out due to network issues."));
             break;
@@ -110,6 +111,8 @@ MumeFallbackSocket::MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outpu
         {
             m_fallback.stopTimer();
             m_fallback.m_established = true;
+            // the fallback was able to encrypt the connection
+            m_fallback.m_encryptionFailed = false;
             m_outputs.onConnected();
         }
         void virt_onDisconnected() final { m_outputs.onDisconnected(); }
@@ -153,12 +156,25 @@ void MumeFallbackSocket::disconnectFromHost()
     m_fallbackPending = false;
 }
 
-MumeFallbackSocket::SocketTypeEnum MumeFallbackSocket::getPreferredSocketType()
+std::optional<MumeFallbackSocket::SocketTypeEnum> MumeFallbackSocket::getPreferredSocketType()
 {
     if (supportsSsl()) {
         return SocketTypeEnum::SSL;
     }
-    return NO_WEBSOCKET ? SocketTypeEnum::INSECURE : SocketTypeEnum::WEBSOCKET;
+    if (!NO_WEBSOCKET) {
+        return SocketTypeEnum::WEBSOCKET;
+    }
+    return std::nullopt;
+}
+
+void MumeFallbackSocket::beginAttempt()
+{
+    const auto &settings = getConfig().connection;
+    m_host = settings.remoteServerName;
+    m_port = settings.remotePort;
+    m_webSocketUrl = getWebSocketUrl();
+    m_unverified = false;
+    m_encryptionFailed = false;
 }
 
 QUrl MumeFallbackSocket::getWebSocketUrl()
@@ -178,19 +194,42 @@ QUrl MumeFallbackSocket::getWebSocketUrl()
     return parseWebSocketUrl(getDefaultWebSocketUrl(host, settings.remotePort));
 }
 
-void MumeFallbackSocket::beginAttempt()
+void MumeFallbackSocket::noteEncryptionFailure()
+{
+    if (m_socket && m_socket->isStuckInHandshake()) {
+        m_encryptionFailed = true;
+    }
+}
+
+bool MumeFallbackSocket::shouldOfferUnencrypted() const
 {
     const auto &settings = getConfig().connection;
-    m_host = settings.remoteServerName;
-    m_port = settings.remotePort;
-    m_webSocketUrl = getWebSocketUrl();
-    m_unverified = false;
+    return m_encryptionFailed && !settings.tlsEncryption && m_host == settings.remoteServerName
+           && m_port == settings.remotePort;
+}
+
+void MumeFallbackSocket::connectToHostUnencrypted()
+{
+    if (CURRENT_PLATFORM == PlatformEnum::Wasm || getConfig().connection.tlsEncryption) {
+        assert(false);
+        return;
+    }
+    beginAttempt();
+    startConnecting(SocketTypeEnum::INSECURE);
 }
 
 void MumeFallbackSocket::connectToHost()
 {
     beginAttempt();
-    startConnecting(getPreferredSocketType());
+    const auto type = getPreferredSocketType();
+    if (!type.has_value()) {
+        stopTimer();
+        m_socket.reset();
+        m_encryptionFailed = true;
+        m_outputs.onSocketError("This build of MMapper does not support encrypted connections.");
+        return;
+    }
+    startConnecting(type.value());
 }
 
 bool MumeFallbackSocket::canConnectUnverified() const
@@ -272,6 +311,8 @@ void MumeFallbackSocket::onSocketError(const QString &errorString)
         return;
     }
 
+    noteEncryptionFailure();
+
     if (m_established || m_state == SocketTypeEnum::INSECURE
         || CURRENT_PLATFORM == PlatformEnum::Wasm) {
         m_outputs.onSocketError(errorString);
@@ -336,7 +377,11 @@ MumeSslSocket::MumeSslSocket(QObject *parent,
     m_socket.setSslConfiguration(get_ssl_config());
 
     connect(&m_socket, QOverload<>::of(&QAbstractSocket::connected), this, [this]() {
-        onConnect();
+        // On macOS, this is also emitted for a connection that was refused. Qt doesn't try the
+        // host's other addresses after that, so the attempt ends with an error or a timeout.
+        if (io::isConnected(m_socket.socketDescriptor())) {
+            onConnect();
+        }
     });
     connect(&m_socket, &QIODevice::readyRead, this, &MumeSslSocket::slot_onReadyRead);
     connect(&m_socket, &QAbstractSocket::disconnected, this, [this]() { onDisconnect(); });
@@ -387,6 +432,7 @@ bool MumeSslSocket::virt_isVerified() const
 void MumeSslSocket::virt_onConnect()
 {
     proxy_log("Negotiating handshake with server ...");
+    m_handshaking = true;
     m_socket.setSocketOption(QAbstractSocket::LowDelayOption, true);
     m_socket.setSocketOption(QAbstractSocket::KeepAliveOption, true);
     if (io::tuneKeepAlive(m_socket.socketDescriptor())) {
@@ -410,6 +456,7 @@ void MumeSslSocket::virt_onError(QAbstractSocket::SocketError e)
 
 void MumeSslSocket::slot_onEncrypted()
 {
+    m_handshaking = false;
     // This message is misleading; text is buffered until the encryption succeeds.
     proxy_log("Connection now encrypted ...");
     constexpr const bool LOG_CERT_INFO = true;
@@ -488,24 +535,13 @@ void MumeTcpSocket::virt_connectToHost()
 void MumeTcpSocket::virt_onConnect()
 {
     // Warn user of the insecure connection
+    QString msg = "This connection is not encrypted! Others can read everything you send and"
+                  " receive, including your password.";
     if (!supportsSsl() && NO_WEBSOCKET) {
-        m_outputs.onSocketWarning(
-            AnsiWarningMessage{AnsiColor16Enum::WHITE,
-                               AnsiColor16Enum::red,
-                               ENCRYPTION_WARNING,
-                               "This connection is not secure! Disconnect and recompile"
-                               " MMapper with OpenSSL or WebSocket support to get rid of"
-                               " this message."});
-
-    } else if (supportsSsl() || !NO_WEBSOCKET) {
-        m_outputs.onSocketWarning(
-            AnsiWarningMessage{AnsiColor16Enum::WHITE,
-                               AnsiColor16Enum::red,
-                               ENCRYPTION_WARNING,
-                               "This connection is not secure! Disconnect and enable secure"
-                               " connections under the MMapper preferences to get rid of"
-                               " this message."});
+        msg += " Recompile MMapper with OpenSSL or WebSocket support to avoid this.";
     }
+    m_outputs.onSocketWarning(
+        AnsiWarningMessage{AnsiColor16Enum::WHITE, AnsiColor16Enum::red, ENCRYPTION_WARNING, msg});
 
     m_socket.setSocketOption(QAbstractSocket::LowDelayOption, true);
     m_socket.setSocketOption(QAbstractSocket::KeepAliveOption, true);

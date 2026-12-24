@@ -6,6 +6,7 @@
 
 #include <cerrno>
 #include <cstring>
+#include <tuple>
 
 #ifndef Q_OS_WIN
 #include <unistd.h>
@@ -81,6 +82,22 @@ IOResultEnum fsyncNoexcept(QFile &file) noexcept
     } catch (...) {
         return IOResultEnum::EXCEPTION;
     }
+}
+
+bool isConnected(const qintptr socketDescriptor)
+{
+#ifdef Q_OS_WIN
+    std::ignore = socketDescriptor;
+    return true; // only needed on macOS
+#else
+    if (socketDescriptor < 0) {
+        return true; // Qt doesn't expose the socket, e.g. because it's using a proxy
+    }
+    sockaddr_storage addr{};
+    socklen_t len = sizeof(addr);
+    return getpeername(static_cast<int>(socketDescriptor), reinterpret_cast<sockaddr *>(&addr), &len)
+           == 0;
+#endif
 }
 
 bool tuneKeepAlive(qintptr socketDescriptor, int maxIdle, int count, int interval)

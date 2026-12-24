@@ -103,6 +103,8 @@ private:
     /// The current socket has connected successfully, even if it's since been lost.
     bool m_established = false;
     bool m_fallbackPending = false;
+    /// The server could be reached, but the connection could not be encrypted.
+    bool m_encryptionFailed = false;
 
 public:
     explicit MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outputs);
@@ -117,14 +119,22 @@ public:
     /// True if the current server's certificate was refused by the previous attempt,
     /// and the user's settings don't require a verified server.
     NODISCARD bool canConnectUnverified() const;
+    /// False if this build has no way to make an encrypted connection.
+    NODISCARD static bool supportsEncryption() { return getPreferredSocketType().has_value(); }
+    /// Connects once without encryption. See also Configuration's tlsEncryption.
+    void connectToHostUnencrypted();
+    /// True if the previous attempt failed because the server didn't seem to support
+    /// encryption, and the user's settings don't require it.
+    NODISCARD bool shouldOfferUnencrypted() const;
     void sendToMud(const TelnetIacBytes &ba);
     NODISCARD bool isConnectedOrConnecting() const;
     /// True if the connection is encrypted and the server has proven its identity.
     NODISCARD bool isVerified() const;
 
 private:
+    void noteEncryptionFailure();
     void beginAttempt();
-    NODISCARD static SocketTypeEnum getPreferredSocketType();
+    NODISCARD static std::optional<SocketTypeEnum> getPreferredSocketType();
     NODISCARD static QUrl getWebSocketUrl();
     void startConnecting(SocketTypeEnum type, const QByteArray &acceptedSha256 = {});
     void onCertificateRejected(const RejectedCertificate &cert);
@@ -151,6 +161,7 @@ private:
     virtual void virt_sendToMud(const TelnetIacBytes &) = 0;
     NODISCARD virtual QAbstractSocket::SocketState virt_state() = 0;
     NODISCARD virtual bool virt_isVerified() const = 0;
+    NODISCARD virtual bool virt_isStuckInHandshake() const { return false; }
     virtual void virt_onError(QAbstractSocket::SocketError e) = 0;
 
 private:
@@ -172,6 +183,8 @@ public:
     void sendToMud(const QString &s) { sendToMud(TelnetIacBytes{s.toUtf8()}); }
     NODISCARD QAbstractSocket::SocketState state() { return virt_state(); }
     NODISCARD bool isVerified() const { return virt_isVerified(); }
+    /// The server was reached, but the encryption handshake didn't succeed.
+    NODISCARD bool isStuckInHandshake() const { return virt_isStuckInHandshake(); }
     NODISCARD bool isConnectedOrConnecting()
     {
         switch (state()) {
@@ -207,6 +220,7 @@ private:
     const QByteArray m_acceptedSha256;
     std::optional<RejectedCertificate> m_rejected;
     bool m_acceptedUnverified = false;
+    bool m_handshaking = false;
 
 public:
     explicit MumeSslSocket(QObject *parent,
@@ -222,6 +236,7 @@ private:
     void virt_sendToMud(const TelnetIacBytes &ba) final;
     NODISCARD QAbstractSocket::SocketState virt_state() final;
     NODISCARD bool virt_isVerified() const final;
+    NODISCARD bool virt_isStuckInHandshake() const final { return m_handshaking; }
     void virt_onConnect() override;
     void virt_onError(QAbstractSocket::SocketError e) final;
 

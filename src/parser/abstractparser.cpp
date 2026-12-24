@@ -615,13 +615,20 @@ void AbstractParser::doConnectToHost(StringView rest)
         return;
     }
 
-    // This is intentionally not abbreviated, because it must not be typed by accident.
-    if (rest.takeFirstWord() == std::string_view{"unverified"} && rest.isEmpty()) {
-        m_proxyMudConnection.connectToMudUnverified();
-        return;
+    // These are intentionally not abbreviated, because they must not be typed by accident.
+    const StringView word = rest.takeFirstWord();
+    if (rest.isEmpty()) {
+        if (word == std::string_view{"unverified"}) {
+            m_proxyMudConnection.connectToMudUnverified();
+            return;
+        }
+        if (word == std::string_view{"unencrypted"}) {
+            m_proxyMudConnection.connectToMudUnencrypted();
+            return;
+        }
     }
 
-    showSyntax("connect [unverified]");
+    showSyntax("connect [unverified|unencrypted]");
 }
 
 void AbstractParser::doDisconnectFromHost()

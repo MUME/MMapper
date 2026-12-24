@@ -1227,9 +1227,9 @@ void AbstractParser::initSpecialCommandMap()
             this->doConnectToHost(rest);
             return true;
         },
-        makeSimpleHelp(
-            "Connect to the MUD.\n"
-            "Use \"connect unverified\" to accept a certificate that was just rejected."));
+        makeSimpleHelp("Connect to the MUD.\n"
+                       "Use \"connect unverified\" to accept a certificate that was just rejected,\n"
+                       "or \"connect unencrypted\" to connect without encryption."));
     add(
         cmdDirections,
         [this](const View<StringView> /*s*/, StringView rest) {
