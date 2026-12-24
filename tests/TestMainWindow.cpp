@@ -62,6 +62,12 @@ void TestMainWindow::updaterTest()
     CompareVersion newerPatch{"2.9.0"};
     QVERIFY2(newerPatch > current, "Newer major version is greater than older version");
     QVERIFY2((current > newerPatch) == false, "Older version is not newer than newer patch version");
+
+    // only a beta that contains newer commits is an upgrade
+    QVERIFY(!UpdateChecker::getReasonNotToUpgrade("ahead").has_value());
+    for (const char *const status : {"identical", "behind", "diverged", ""}) {
+        QVERIFY(UpdateChecker::getReasonNotToUpgrade(status).has_value());
+    }
 }
 
 void TestMainWindow::audioToolbarTest()

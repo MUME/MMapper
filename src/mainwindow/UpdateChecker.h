@@ -6,6 +6,8 @@
 #include "../global/Array.h"
 #include "../global/macros.h"
 
+#include <optional>
+
 #include <QDebug>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -69,6 +71,10 @@ public:
     // failed to open it.
     Q_INVOKABLE bool upgrade();
 
+    // Given how GitHub says the beta relates to this build's commit, returns
+    // why there's nothing to upgrade to, or nothing if the beta is newer.
+    NODISCARD static std::optional<QString> getReasonNotToUpgrade(const QString &betaStatus);
+
 signals:
     void sig_statusTextChanged();
     void sig_upgradeAvailableChanged();
@@ -80,6 +86,8 @@ private slots:
     void managerFinished(QNetworkReply *reply);
 
 private:
+    void sendRequest(const QString &path);
+    void requestBetaRelease();
     void setUpdateStatus(const QString &message, bool enableUpgradeButton, bool showDialog);
     NODISCARD QString findDownloadUrlForRelease(const QJsonObject &releaseObject) const;
 };

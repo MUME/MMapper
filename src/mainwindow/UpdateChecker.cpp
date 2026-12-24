@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <utility>
 
 #include <QDesktopServices>
@@ -48,6 +49,13 @@ NODISCARD const char *getArchitectureRegexPattern()
         return fallback;
     }
     abort();
+}
+
+NODISCARD QString getLocalCommitHash()
+{
+    static const QRegularExpression hashRegex(R"(-g([0-9a-fA-F]+)$)");
+    const auto match = hashRegex.match(QString::fromUtf8(getMMapperVersion()));
+    return match.hasMatch() ? match.captured(1) : QString{};
 }
 
 } // namespace
@@ -100,12 +108,47 @@ void UpdateChecker::check()
 {
     setUpdateStatus(tr("Checking for new version..."), false, false);
 
-    auto url = isMMapperBeta()
-                   ? QStringLiteral("https://api.github.com/repos/mume/mmapper/git/ref/tags/beta")
-                   : QStringLiteral("https://api.github.com/repos/mume/mmapper/releases/latest");
-    QNetworkRequest request(url);
+    if (!isMMapperBeta()) {
+        sendRequest("releases/latest");
+        return;
+    }
+
+    const QString localCommitHash = getLocalCommitHash();
+    if (localCommitHash.isEmpty()) {
+        requestBetaRelease();
+        return;
+    }
+    // Only the status is needed; the list of changed files is omitted after the first page.
+    sendRequest(QString("compare/%1...beta?per_page=1&page=2").arg(localCommitHash));
+}
+
+void UpdateChecker::requestBetaRelease()
+{
+    sendRequest("releases/tags/beta");
+}
+
+void UpdateChecker::sendRequest(const QString &path)
+{
+    QNetworkRequest request(QUrl("https://api.github.com/repos/mume/mmapper/" + path));
     request.setHeader(QNetworkRequest::ServerHeader, "application/json");
     m_manager.get(request);
+}
+
+std::optional<QString> UpdateChecker::getReasonNotToUpgrade(const QString &betaStatus)
+{
+    if (betaStatus == "ahead") {
+        return std::nullopt;
+    }
+    if (betaStatus == "identical") {
+        return tr("You are on the latest beta!");
+    }
+    if (betaStatus == "behind") {
+        return tr("Your build is newer than the latest beta.");
+    }
+    if (betaStatus == "diverged") {
+        return tr("Your build has changes that are not in the latest beta.");
+    }
+    return tr("Could not compare your build to the latest beta.");
 }
 
 bool UpdateChecker::upgrade()
@@ -206,6 +249,15 @@ QString UpdateChecker::findDownloadUrlForRelease(const QJsonObject &releaseObjec
 void UpdateChecker::managerFinished(QNetworkReply *reply)
 {
     const RAIICallback deleteLaterRAII{[&reply]() { reply->deleteLater(); }};
+    const bool isCompare = reply->request().url().path().contains("/compare/");
+    if (isCompare && reply->error() == QNetworkReply::ContentNotFoundError) {
+        // GitHub doesn't know this commit, so it's a local build.
+        qInfo() << "Updater comparing: CURRENT=" << getLocalCommitHash() << "is unknown to GitHub";
+        setUpdateStatus(tr("This is a local build, so it can't be compared to the latest beta."),
+                        false,
+                        false);
+        return;
+    }
     // REVISIT: Timeouts, errors, etc
     if (reply->error() != QNetworkReply::NoError) {
         qWarning() << reply->errorString();
@@ -224,28 +276,14 @@ void UpdateChecker::managerFinished(QNetworkReply *reply)
     }
     const QJsonObject obj = doc.object();
 
-    if (isMMapperBeta() && reply->request().url().toString().contains("/ref/tags/")) {
-        const QJsonObject objNode = obj.value("object").toObject();
-        const QString remoteCommitHash = objNode.value("sha").toString();
-        const QString localCommitHash = std::invoke([]() -> QString {
-            static const QRegularExpression hashRegex(R"(-g([0-9a-fA-F]+)$)");
-            QRegularExpressionMatch match = hashRegex.match(QString::fromUtf8(getMMapperVersion()));
-            if (match.hasMatch()) {
-                return match.captured(1);
-            }
-            return "";
-        });
-        qInfo() << "Updater comparing: CURRENT=" << localCommitHash
-                << "LATEST=" << remoteCommitHash.left(10);
-        if (!localCommitHash.isEmpty() && remoteCommitHash.startsWith(localCommitHash)) {
-            setUpdateStatus(tr("You are on the latest beta!"), false, false);
+    if (isCompare) {
+        const QString status = obj.value("status").toString();
+        qInfo() << "Updater comparing: CURRENT=" << getLocalCommitHash() << "BETA is" << status;
+        if (const auto reason = getReasonNotToUpgrade(status)) {
+            setUpdateStatus(reason.value(), false, false);
             return;
         }
-
-        QNetworkRequest request(
-            QStringLiteral("https://api.github.com/repos/mume/mmapper/releases/tags/beta"));
-        request.setHeader(QNetworkRequest::ServerHeader, "application/json");
-        m_manager.get(request);
+        requestBetaRelease();
         return;
     }
 
