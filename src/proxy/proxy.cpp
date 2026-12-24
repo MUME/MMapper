@@ -889,8 +889,14 @@ void Proxy::onMudError(const QString &errorStr)
     }
 
     if (offer || !getConfig().connection.proxyConnectionStatus) {
-        sendNewlineToUser();
-        sendSyntaxHintToUser("You can type", "connect", "to reconnect again.");
+        if (offer) {
+            if (canEncrypt) {
+                sendSyntaxHintToUser("Or type", "connect", "to try again with encryption.");
+            }
+        } else {
+            sendNewlineToUser();
+            sendSyntaxHintToUser("Type", "connect", "to try again.");
+        }
         sendPromptToUser();
         m_serverState = ServerStateEnum::Offline;
     } else if (getConfig().general.mapMode == MapModeEnum::OFFLINE) {
@@ -997,7 +1003,7 @@ void Proxy::mudTerminatedConnection()
 
     if (!getConfig().connection.proxyConnectionStatus) {
         sendNewlineToUser();
-        sendSyntaxHintToUser("You can type", "connect", "to reconnect again.");
+        sendSyntaxHintToUser("Type", "connect", "to reconnect.");
         sendPromptToUser();
     } else if (getConfig().general.mapMode == MapModeEnum::OFFLINE) {
         sendNewlineToUser();
