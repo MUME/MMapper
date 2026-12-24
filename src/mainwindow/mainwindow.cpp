@@ -488,6 +488,15 @@ MainWindow::MainWindow()
 
 void MainWindow::startServices()
 {
+    const auto checkForUpdate = [this]() {
+        if constexpr (!NO_UPDATER) {
+            // Raise the update dialog if an update is found
+            if (getConfig().general.checkForUpdate) {
+                m_updateDialog->open();
+            }
+        }
+    };
+
     try {
         m_listener->listen();
         slot_log("ConnectionListener",
@@ -496,16 +505,13 @@ void MainWindow::startServices()
         const QString errorMsg = QString(
                                      "Unable to start the server (switching to offline mode): %1.")
                                      .arg(QString::fromUtf8(e.what()));
-        mmqt::showCritical(this, tr("mmapper"), errorMsg);
+        auto &box = mmqt::showCritical(this, tr("mmapper"), errorMsg);
+        // The box is modal, so it would block the update dialog while being hidden behind it.
+        connect(&box, &QDialog::finished, this, checkForUpdate);
+        return;
     }
 
-    if constexpr (!NO_UPDATER) {
-        auto should_check_for_update = []() -> bool { return getConfig().general.checkForUpdate; };
-        // Raise the update dialog if an update is found
-        if (should_check_for_update()) {
-            m_updateDialog->open();
-        }
-    }
+    checkForUpdate();
 }
 
 void MainWindow::readSettings()
