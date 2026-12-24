@@ -608,9 +608,20 @@ bool AbstractParser::isConnected()
     return m_proxyMudConnection.isConnected();
 }
 
-void AbstractParser::doConnectToHost()
+void AbstractParser::doConnectToHost(StringView rest)
 {
-    m_proxyMudConnection.connectToMud();
+    if (rest.isEmpty()) {
+        m_proxyMudConnection.connectToMud();
+        return;
+    }
+
+    // This is intentionally not abbreviated, because it must not be typed by accident.
+    if (rest.takeFirstWord() == std::string_view{"unverified"} && rest.isEmpty()) {
+        m_proxyMudConnection.connectToMudUnverified();
+        return;
+    }
+
+    showSyntax("connect [unverified]");
 }
 
 void AbstractParser::doDisconnectFromHost()

@@ -352,6 +352,16 @@
         </property>
        </widget>
       </item>
+      <item row="2" column="0" colspan="3">
+       <widget class="QCheckBox" name="requireVerifiedCheckBox">
+        <property name="toolTip">
+         <string>Require that the server proves its identity with a valid certificate. If disabled, you can use the &quot;connect unverified&quot; command for servers that fail this check, such as test servers, but someone could then intercept your connection.</string>
+        </property>
+        <property name="text">
+         <string>Require verified server</string>
+        </property>
+       </widget>
+      </item>
       <item row="1" column="1">
        <widget class="QSpinBox" name="remotePort">
         <property name="focusPolicy">
@@ -496,6 +506,7 @@
   <tabstop>remoteName</tabstop>
   <tabstop>remotePort</tabstop>
   <tabstop>encryptionCheckBox</tabstop>
+  <tabstop>requireVerifiedCheckBox</tabstop>
   <tabstop>localPort</tabstop>
   <tabstop>charsetComboBox</tabstop>
   <tabstop>proxyListensOnAnyInterfaceCheckBox</tabstop>

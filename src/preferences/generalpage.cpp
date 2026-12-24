@@ -37,6 +37,9 @@ GeneralPage::GeneralPage(QWidget *parent)
     connect(ui->encryptionCheckBox, &QCheckBox::clicked, this, [](const bool checked) {
         setConfig().connection.tlsEncryption = checked;
     });
+    connect(ui->requireVerifiedCheckBox, &QCheckBox::clicked, this, [](const bool checked) {
+        setConfig().connection.requireVerified = checked;
+    });
     connect(ui->proxyListensOnAnyInterfaceCheckBox, &QCheckBox::toggled, this, [this]() {
         setConfig().connection.proxyListensOnAnyInterface = ui->proxyListensOnAnyInterfaceCheckBox
                                                                 ->isChecked();
@@ -270,6 +273,7 @@ GeneralPage::GeneralPage(QWidget *parent)
         ui->remotePort->setDisabled(true);
         ui->localPort->setDisabled(true);
         ui->charsetComboBox->setDisabled(true);
+        ui->requireVerifiedCheckBox->setDisabled(true);
         ui->proxyListensOnAnyInterfaceCheckBox->setDisabled(true);
         ui->proxyConnectionStatusCheckBox->setDisabled(true);
         ui->resourceLineEdit->setDisabled(true);
@@ -305,6 +309,7 @@ void GeneralPage::slot_loadConfig()
         ui->encryptionCheckBox->setChecked(connection.tlsEncryption);
     }
 #endif
+    ui->requireVerifiedCheckBox->setChecked(connection.requireVerified);
     ui->proxyListensOnAnyInterfaceCheckBox->setChecked(connection.proxyListensOnAnyInterface);
     const int charsetIndex = ui->charsetComboBox->findData(
         static_cast<int>(general.characterEncoding));

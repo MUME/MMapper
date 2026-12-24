@@ -108,6 +108,7 @@ public:
         uint16_t remotePort = 0u;
         uint16_t localPort = 0u; /// Port to bind to on local machine
         bool tlsEncryption = false;
+        bool requireVerified = true; /// Never offer to connect if the certificate is invalid
         bool proxyConnectionStatus = false;
         bool proxyListensOnAnyInterface = false;
 

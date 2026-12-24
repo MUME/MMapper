@@ -9,6 +9,10 @@
 #include "../global/io.h"
 #include "TaggedBytes.h"
 
+#include <cstdint>
+#include <memory>
+#include <optional>
+
 #include <QAbstractSocket>
 #include <QByteArray>
 #include <QObject>
@@ -33,6 +37,21 @@ struct NODISCARD AnsiWarningMessage final
     QString msg;
 };
 
+/// Describes a TLS certificate that failed verification.
+struct NODISCARD RejectedCertificate final
+{
+    QString host;
+    uint16_t port = 0;
+    QString reason;
+    QString expires;
+    QByteArray sha256;
+
+    NODISCARD QString getFingerprint() const;
+};
+
+/// True for the address of the live game, whose certificate should always be valid.
+NODISCARD extern bool isLiveMume(const QString &host, uint16_t port);
+
 struct NODISCARD MumeSocketOutputs
 {
 public:
@@ -44,6 +63,11 @@ public:
     void onSocketWarning(const AnsiWarningMessage &msg) { virt_onSocketWarning(msg); }
     void onSocketError(const QString &msg) { virt_onSocketError(msg); }
     void onSocketStatus(const QString &msg) { virt_onSocketStatus(msg); }
+    /// The connection was refused before any game data was exchanged.
+    void onCertificateRejected(const RejectedCertificate &cert)
+    {
+        virt_onCertificateRejected(cert);
+    }
     void onProcessMudStream(const TelnetIacBytes &bytes) { virt_onProcessMudStream(bytes); }
     void onLog(const QString &msg) { virt_onLog(msg); }
 
@@ -53,6 +77,7 @@ private:
     virtual void virt_onSocketWarning(const AnsiWarningMessage &) = 0;
     virtual void virt_onSocketError(const QString & /*errorString*/) = 0;
     virtual void virt_onSocketStatus(const QString & /*statusString*/) = 0;
+    virtual void virt_onCertificateRejected(const RejectedCertificate &) = 0;
     virtual void virt_onProcessMudStream(const TelnetIacBytes & /*buffer*/) = 0;
     virtual void virt_onLog(const QString &) = 0;
 };
@@ -69,6 +94,8 @@ private:
     std::unique_ptr<MumeSocketOutputs> m_wrapper;
     QTimer m_timer;
     MumeSocketOutputs &m_outputs;
+    /// The certificate refused by the most recent attempt; it's what the user may choose to accept.
+    std::optional<RejectedCertificate> m_rejected;
 
 public:
     explicit MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outputs);
@@ -77,10 +104,20 @@ public:
 public:
     void disconnectFromHost();
     void connectToHost();
+    /// Connects once, accepting only the certificate refused by the previous attempt.
+    /// See also canConnectUnverified().
+    void connectToHostUnverified();
+    /// True if the current server's certificate was refused by the previous attempt,
+    /// and the user's settings don't require a verified server.
+    NODISCARD bool canConnectUnverified() const;
     void sendToMud(const TelnetIacBytes &ba);
     NODISCARD bool isConnectedOrConnecting() const;
+    /// True if the connection is encrypted and the server has proven its identity.
+    NODISCARD bool isVerified() const;
 
 private:
+    void startConnecting(const QByteArray &acceptedSha256);
+    void onCertificateRejected(const RejectedCertificate &cert);
     void onSocketError(const QString &errorString);
     void stopTimer() { m_timer.stop(); }
     void advanceSocketType();
@@ -104,6 +141,7 @@ private:
     virtual void virt_connectToHost() = 0;
     virtual void virt_sendToMud(const TelnetIacBytes &) = 0;
     NODISCARD virtual QAbstractSocket::SocketState virt_state() = 0;
+    NODISCARD virtual bool virt_isVerified() const = 0;
     virtual void virt_onError(QAbstractSocket::SocketError e) = 0;
 
 private:
@@ -124,6 +162,7 @@ public:
     void sendToMud(const TelnetIacBytes &ba) { virt_sendToMud(ba); }
     void sendToMud(const QString &s) { sendToMud(TelnetIacBytes{s.toUtf8()}); }
     NODISCARD QAbstractSocket::SocketState state() { return virt_state(); }
+    NODISCARD bool isVerified() const { return virt_isVerified(); }
     NODISCARD bool isConnectedOrConnecting()
     {
         switch (state()) {
@@ -152,8 +191,16 @@ protected:
     io::buffer<(1 << 13)> m_buffer;
     QSslSocket m_socket;
 
+private:
+    /// The user agreed to connect to a server using this unverifiable certificate.
+    const QByteArray m_acceptedSha256;
+    std::optional<RejectedCertificate> m_rejected;
+    bool m_acceptedUnverified = false;
+
 public:
-    explicit MumeSslSocket(QObject *parent, MumeSocketOutputs &outputs);
+    explicit MumeSslSocket(QObject *parent,
+                           MumeSocketOutputs &outputs,
+                           QByteArray acceptedSha256 = {});
     ~MumeSslSocket() override;
 
 private:
@@ -161,13 +208,14 @@ private:
     void virt_connectToHost() override;
     void virt_sendToMud(const TelnetIacBytes &ba) final;
     NODISCARD QAbstractSocket::SocketState virt_state() final;
+    NODISCARD bool virt_isVerified() const final;
     void virt_onConnect() override;
     void virt_onError(QAbstractSocket::SocketError e) final;
 
 protected slots:
     void slot_onReadyRead();
     void slot_onEncrypted();
-    void slot_onPeerVerifyError(const QSslError &error);
+    void slot_onSslErrors(const QList<QSslError> &errors);
 };
 
 class NODISCARD_QOBJECT MumeTcpSocket final : public MumeSslSocket
@@ -212,6 +260,8 @@ private:
         std::abort();
 #endif
     }
+    // It always uses wss, and never ignores certificate errors.
+    NODISCARD bool virt_isVerified() const final { return true; }
     void virt_onError(QAbstractSocket::SocketError e) final;
 
 protected slots:

@@ -35,7 +35,45 @@ bool supportsSsl()
 #endif
 }
 
+#ifndef Q_OS_WASM
+NODISCARD QByteArray getSha256(const QSslCertificate &cert)
+{
+    return cert.digest(QCryptographicHash::Algorithm::Sha256);
+}
+
+NODISCARD QString joinErrors(const QList<QSslError> &errors)
+{
+    QString msg;
+    for (const auto &error : errors) {
+        if (!msg.isEmpty()) {
+            msg += char_consts::C_SEMICOLON;
+            msg += char_consts::C_SPACE;
+        }
+        msg += error.errorString();
+    }
+    if (!msg.isEmpty() && !msg.back().isPunct()) {
+        msg += char_consts::C_PERIOD;
+    }
+    return msg;
+}
+#endif
+
 } // namespace
+
+QString RejectedCertificate::getFingerprint() const
+{
+    return QString::fromLatin1(sha256.toHex(char_consts::C_COLON)).toUpper();
+}
+
+bool isLiveMume(const QString &host, const uint16_t port)
+{
+    static constexpr const uint16_t LIVE_PORT = 4242;
+    QString name = host.trimmed().toLower();
+    if (name.endsWith(char_consts::C_PERIOD)) {
+        name.chop(1);
+    }
+    return port == LIVE_PORT && (name == "mume.org" || name == "www.mume.org");
+}
 
 MumeSocketOutputs::~MumeSocketOutputs() = default;
 
@@ -95,6 +133,10 @@ MumeFallbackSocket::MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outpu
         {
             m_outputs.onSocketStatus(statusString);
         }
+        void virt_onCertificateRejected(const RejectedCertificate &cert) final
+        {
+            m_fallback.onCertificateRejected(cert);
+        }
         void virt_onProcessMudStream(const TelnetIacBytes &buffer) final
         {
             m_outputs.onProcessMudStream(buffer);
@@ -144,7 +186,44 @@ void MumeFallbackSocket::advanceSocketType()
 
 void MumeFallbackSocket::connectToHost()
 {
+    startConnecting(QByteArray{});
+}
+
+bool MumeFallbackSocket::canConnectUnverified() const
+{
+    const auto &settings = getConfig().connection;
+    return !settings.requireVerified && m_rejected.has_value()
+           && m_rejected->host == settings.remoteServerName
+           && m_rejected->port == settings.remotePort;
+}
+
+void MumeFallbackSocket::connectToHostUnverified()
+{
+    if (!canConnectUnverified()) {
+        assert(false);
+        return;
+    }
+    const QByteArray acceptedSha256 = m_rejected->sha256;
+    startConnecting(acceptedSha256);
+}
+
+bool MumeFallbackSocket::isVerified() const
+{
+    return m_socket && m_socket->isVerified();
+}
+
+void MumeFallbackSocket::onCertificateRejected(const RejectedCertificate &cert)
+{
     stopTimer();
+    m_rejected = cert;
+    m_outputs.onCertificateRejected(cert);
+}
+
+void MumeFallbackSocket::startConnecting(const QByteArray &acceptedSha256)
+{
+    stopTimer();
+    // The user's choice only applies to a single attempt.
+    m_rejected.reset();
     advanceSocketType();
     if (m_socket != nullptr) {
         m_socket->deleteLater();
@@ -153,7 +232,7 @@ void MumeFallbackSocket::connectToHost()
     switch (m_state) {
     case SocketTypeEnum::SSL:
 #ifndef Q_OS_WASM
-        m_socket.reset(new MumeSslSocket(this, wrapper));
+        m_socket.reset(new MumeSslSocket(this, wrapper, acceptedSha256));
 #endif
         break;
     case SocketTypeEnum::WEBSOCKET:
@@ -228,13 +307,14 @@ void MumeSocket::virt_onError2(const QString &errorString)
 }
 
 #ifndef Q_OS_WASM
-MumeSslSocket::MumeSslSocket(QObject *parent, MumeSocketOutputs &outputs)
+MumeSslSocket::MumeSslSocket(QObject *parent, MumeSocketOutputs &outputs, QByteArray acceptedSha256)
     : MumeSocket(parent, outputs)
     , m_socket{this}
+    , m_acceptedSha256{std::move(acceptedSha256)}
 {
     const auto get_ssl_config = [this]() {
         auto config = m_socket.sslConfiguration();
-        config.setPeerVerifyMode(QSslSocket::QueryPeer);
+        config.setPeerVerifyMode(QSslSocket::VerifyPeer);
         return config;
     };
     m_socket.setSslConfiguration(get_ssl_config());
@@ -249,7 +329,10 @@ MumeSslSocket::MumeSslSocket(QObject *parent, MumeSocketOutputs &outputs)
             QOverload<QAbstractSocket::SocketError>::of(&QAbstractSocket::errorOccurred),
             this,
             [this](QAbstractSocket::SocketError e) { this->MumeSslSocket::onError(e); });
-    connect(&m_socket, &QSslSocket::peerVerifyError, this, &MumeSslSocket::slot_onPeerVerifyError);
+    connect(&m_socket,
+            QOverload<const QList<QSslError> &>::of(&QSslSocket::sslErrors),
+            this,
+            &MumeSslSocket::slot_onSslErrors);
 }
 
 MumeSslSocket::~MumeSslSocket()
@@ -282,6 +365,11 @@ QAbstractSocket::SocketState MumeSslSocket::virt_state()
     return m_socket.state();
 }
 
+bool MumeSslSocket::virt_isVerified() const
+{
+    return m_socket.isEncrypted() && !m_acceptedUnverified;
+}
+
 void MumeSslSocket::virt_onConnect()
 {
     proxy_log("Negotiating handshake with server ...");
@@ -294,6 +382,11 @@ void MumeSslSocket::virt_onConnect()
 
 void MumeSslSocket::virt_onError(QAbstractSocket::SocketError e)
 {
+    if (e == QAbstractSocket::SocketError::SslHandshakeFailedError && m_rejected.has_value()) {
+        m_outputs.onCertificateRejected(m_rejected.value());
+        return;
+    }
+
     // MUME disconnecting is not an error. We also handle timeouts separately.
     if (e != QAbstractSocket::SocketError::RemoteHostClosedError
         && e != QAbstractSocket::SocketError::SocketTimeoutError) {
@@ -307,34 +400,53 @@ void MumeSslSocket::slot_onEncrypted()
     proxy_log("Connection now encrypted ...");
     constexpr const bool LOG_CERT_INFO = true;
     if ((LOG_CERT_INFO)) {
-        /* TODO: If we save the cert to config file, then we can notify the user if it changes! */
         const auto cert = m_socket.peerCertificate();
         const auto commonNameList = cert.subjectInfo(QSslCertificate::CommonName);
         const auto commonName = commonNameList.isEmpty() ? "(n/a)" : commonNameList.front();
-        const auto sha1 = cert.digest(QCryptographicHash::Algorithm::Sha1)
-                              .toHex(char_consts::C_COLON)
-                              .toStdString();
+        const auto sha256 = QString::fromLatin1(getSha256(cert).toHex(char_consts::C_COLON));
         const auto expStr = QLocale::system().toString(cert.expiryDate(), QLocale::LongFormat);
         proxy_log(QString("Peer certificate common name: %1.").arg(commonName));
-        proxy_log(QString("Peer certificate SHA1: %1.").arg(sha1.c_str()));
+        proxy_log(QString("Peer certificate SHA256: %1.").arg(sha256));
         proxy_log(QString("Peer certificate expires: %1.").arg(expStr));
     }
 
     m_outputs.onConnected();
 }
 
-void MumeSslSocket::slot_onPeerVerifyError(const QSslError &error)
+void MumeSslSocket::slot_onSslErrors(const QList<QSslError> &errors)
 {
-    auto msg = error.errorString();
-    if (!msg.isEmpty() && !msg.back().isPunct()) {
-        msg += char_consts::C_PERIOD;
+    const QString msg = joinErrors(errors);
+    proxy_log("WARNING: " + msg);
+    qWarning() << "onSslErrors" << msg;
+
+    const auto cert = m_socket.peerCertificate();
+    if (cert.isNull()) {
+        // There's nothing the user could accept, so this is reported as an ordinary error.
+        return;
     }
 
-    proxy_log("WARNING: " + msg);
-    qWarning() << "onPeerVerifyError" << m_socket.errorString() << msg;
+    const QByteArray sha256 = getSha256(cert);
+    if (!m_acceptedSha256.isEmpty() && sha256 == m_acceptedSha256) {
+        m_acceptedUnverified = true;
+        m_socket.ignoreSslErrors(errors);
+        m_outputs.onSocketWarning(
+            AnsiWarningMessage{AnsiColor16Enum::WHITE,
+                               AnsiColor16Enum::red,
+                               ENCRYPTION_WARNING,
+                               "This server's identity is not verified! Someone may be"
+                               " intercepting your connection. "
+                                   + msg});
+        return;
+    }
 
-    m_outputs.onSocketWarning(
-        AnsiWarningMessage{AnsiColor16Enum::WHITE, AnsiColor16Enum::red, ENCRYPTION_WARNING, msg});
+    // Not ignoring the errors causes the handshake to fail; see virt_onError().
+    const auto &settings = getConfig().connection;
+    m_rejected = RejectedCertificate{m_socket.peerName(),
+                                     settings.remotePort,
+                                     msg,
+                                     QLocale::system().toString(cert.expiryDate(),
+                                                                QLocale::LongFormat),
+                                     sha256};
 }
 
 void MumeSslSocket::slot_onReadyRead()
@@ -501,18 +613,7 @@ void MumeWebSocket::virt_onError(QAbstractSocket::SocketError e)
 #ifndef Q_OS_WASM
 void MumeWebSocket::onSslErrors(const QList<QSslError> &errors)
 {
-    QString msg;
-    for (const auto &error : errors) {
-        if (!msg.isEmpty()) {
-            msg += char_consts::C_SEMICOLON;
-            msg += char_consts::C_SPACE;
-        }
-        msg += error.errorString();
-    }
-    if (!msg.isEmpty() && !msg.back().isPunct()) {
-        msg += char_consts::C_PERIOD;
-    }
-
+    const QString msg = joinErrors(errors);
     proxy_log("WARNING: " + msg);
 #ifndef MMAPPER_NO_WEBSOCKET
     qWarning() << "onSslErrors" << m_socket.errorString() << msg;

@@ -36,6 +36,7 @@
 #include <memory>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 #include <QByteArray>
 #include <QMessageLogContext>
@@ -54,6 +55,9 @@ const volatile bool g_prefixMessagesToUser = true;
 const volatile bool g_showVersionInWelcomeMessage = IS_DEBUG_BUILD;
 //
 constexpr const auto whiteOnCyan = getRawAnsi(AnsiColor16Enum::white, AnsiColor16Enum::cyan);
+
+constexpr const std::string_view REQUIRE_VERIFIED_HINT
+    = "To allow this at your own risk, disable \"Require verified server\" in MMapper's General preferences.";
 
 NODISCARD ProxyHost &getProxyHost(ConnectionListener &listener)
 {
@@ -335,6 +339,13 @@ void Proxy::allocMudSocket()
             getProxy().sendStatusToUser(msg.toUtf8().toStdString());
         }
 
+        void virt_onCertificateRejected(const RejectedCertificate &cert) final
+        {
+            getMudParser().onReset();
+            getGroupManager().onReset();
+            getProxy().onCertificateRejected(cert);
+        }
+
         void virt_onDisconnected() final
         {
             qDebug() << "mud socket disconnected";
@@ -522,7 +533,13 @@ void Proxy::allocMudTelnet()
         {
             const auto &account = getConfig().account;
             if (account.rememberLogin && !account.accountName.isEmpty() && account.accountPassword) {
+                if (!getProxy().getMudSocket().isVerified()) {
+                    getProxy().sendStatusToUser(
+                        "Auto-login was skipped because the server's identity is not verified.");
+                    return;
+                }
                 // fetch asynchronously from keychain
+                getProxy().m_autoLoginAccount = account.accountName;
                 getProxy().getPasswordConfig().getPassword();
             }
         }
@@ -777,8 +794,16 @@ void Proxy::allocParser()
                      &PasswordConfig::sig_incomingPassword,
                      this,
                      [this](const QString &password) {
-                         getMudTelnet().onLoginCredentials(getConfig().account.accountName,
-                                                           password);
+                         // The connection or the account may have changed while waiting for the
+                         // keychain, in which case the password must not be sent.
+                         const auto name = std::exchange(m_autoLoginAccount, std::nullopt);
+                         const auto &account = getConfig().account;
+                         if (!name.has_value() || name != account.accountName
+                             || !account.rememberLogin || !isConnected()
+                             || !getMudSocket().isVerified()) {
+                             return;
+                         }
+                         getMudTelnet().onLoginCredentials(name.value(), password);
                      });
 }
 
@@ -866,6 +891,54 @@ void Proxy::onMudError(const QString &errorStr)
     }
 }
 
+void Proxy::onCertificateRejected(const RejectedCertificate &cert)
+{
+    // Unlike onMudError(), this never terminates the user's connection,
+    // because the user has to be able to respond.
+    m_serverState = ServerStateEnum::Offline;
+
+    const bool isLive = isLiveMume(cert.host, cert.port);
+    log(QString("Rejected the certificate of %1:%2").arg(cert.host).arg(cert.port));
+
+    const auto color = getRawAnsi(AnsiColor16Enum::WHITE, AnsiColor16Enum::red);
+    sendNewlineToUser();
+    sendWarningToUser(AnsiWarningMessage{AnsiColor16Enum::WHITE,
+                                         AnsiColor16Enum::red,
+                                         "ENCRYPTION WARNING",
+                                         QString("Can't verify the identity of %1:%2.")
+                                             .arg(cert.host)
+                                             .arg(cert.port)});
+    {
+        auto aos = getSendToUserAnsiOstream();
+        const auto writeLine = [&aos, &color](const QString &line) {
+            aos.writeWithColor(color, mmqt::toStdStringUtf8(line));
+            aos.write("\n");
+        };
+        writeLine(cert.reason);
+        writeLine(QString("Certificate expires: %1").arg(cert.expires));
+        writeLine(QString("Certificate SHA-256: %1").arg(cert.getFingerprint()));
+        aos.write("\n");
+        if (isLive) {
+            writeLine("This is NOT normal for the live game. Someone may be intercepting your");
+            writeLine("connection and could steal your password.");
+            writeLine("Check that your computer's date is correct, then try again later or ask");
+            writeLine("other players whether MUME has a known certificate problem.");
+        } else {
+            writeLine("Someone may be intercepting your connection. Only continue if you expected");
+            writeLine("this, such as for a test server.");
+        }
+    }
+    sendNewlineToUser();
+    if (!getConfig().connection.requireVerified) {
+        sendSyntaxHintToUser("To take the risk, type",
+                             "connect unverified",
+                             "to connect anyway, without auto-login.");
+    } else {
+        sendStatusToUser(REQUIRE_VERIFIED_HINT);
+    }
+    sendPromptToUser();
+}
+
 void Proxy::userTerminatedConnection()
 {
     log("User terminated connection ...");
@@ -932,7 +1005,7 @@ bool Proxy::isConnected() const
     return m_serverState == ServerStateEnum::Connected;
 }
 
-void Proxy::connectToMud()
+void Proxy::connectToMud(const bool unverified)
 {
     switch (m_serverState) {
     case ServerStateEnum::Connecting:
@@ -964,9 +1037,28 @@ void Proxy::connectToMud()
             break;
         }
 
+        if (unverified && getConfig().connection.requireVerified) {
+            sendErrorToUser("Your MMapper preferences require a verified server.");
+            sendStatusToUser(REQUIRE_VERIFIED_HINT);
+            sendPromptToUser();
+            break;
+        }
+
+        if (unverified && !getMudSocket().canConnectUnverified()) {
+            sendErrorToUser("This server has no rejected certificate to accept.");
+            sendSyntaxHintToUser("Type", "connect", "to connect normally.");
+            sendPromptToUser();
+            break;
+        }
+
         sendStatusToUser("Connecting...");
         m_serverState = ServerStateEnum::Connecting;
-        getMudSocket().connectToHost();
+        m_autoLoginAccount.reset();
+        if (unverified) {
+            getMudSocket().connectToHostUnverified();
+        } else {
+            getMudSocket().connectToHost();
+        }
         break;
     }
     }

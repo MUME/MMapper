@@ -1223,11 +1223,13 @@ void AbstractParser::initSpecialCommandMap()
         makeSimpleHelp("Configuration commands."));
     add(
         cmdConnect,
-        [this](const View<StringView> /*s*/, StringView /*rest*/) {
-            this->doConnectToHost();
+        [this](const View<StringView> /*s*/, StringView rest) {
+            this->doConnectToHost(rest);
             return true;
         },
-        makeSimpleHelp("Connect to the MUD."));
+        makeSimpleHelp(
+            "Connect to the MUD.\n"
+            "Use \"connect unverified\" to accept a certificate that was just rejected."));
     add(
         cmdDirections,
         [this](const View<StringView> /*s*/, StringView rest) {

@@ -15,6 +15,7 @@ public:
     ~TestProxy() override = default;
 
 private Q_SLOTS:
+    static void initTestCase();
     static void escapeTest();
     static void gmcpMessageDeserializeTest();
     static void gmcpMessageSerializeTest();
@@ -23,4 +24,7 @@ private Q_SLOTS:
     static void gmcpCommChannelTest();
     static void telnetFilterTest();
     static void newEnvironTest();
+    static void charLoginTest();
+    static void liveMumeTest();
+    static void certificateTest();
 };
