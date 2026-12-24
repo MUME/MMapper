@@ -334,7 +334,7 @@ void MumeSslSocket::slot_onPeerVerifyError(const QSslError &error)
     qWarning() << "onPeerVerifyError" << m_socket.errorString() << msg;
 
     m_outputs.onSocketWarning(
-        AnsiWarningMessage{AnsiColor16Enum::white, AnsiColor16Enum::red, ENCRYPTION_WARNING, msg});
+        AnsiWarningMessage{AnsiColor16Enum::WHITE, AnsiColor16Enum::red, ENCRYPTION_WARNING, msg});
 }
 
 void MumeSslSocket::slot_onReadyRead()
@@ -366,7 +366,7 @@ void MumeTcpSocket::virt_onConnect()
     // Warn user of the insecure connection
     if (!supportsSsl() && NO_WEBSOCKET) {
         m_outputs.onSocketWarning(
-            AnsiWarningMessage{AnsiColor16Enum::white,
+            AnsiWarningMessage{AnsiColor16Enum::WHITE,
                                AnsiColor16Enum::red,
                                ENCRYPTION_WARNING,
                                "This connection is not secure! Disconnect and recompile"
@@ -375,7 +375,7 @@ void MumeTcpSocket::virt_onConnect()
 
     } else if (supportsSsl() || !NO_WEBSOCKET) {
         m_outputs.onSocketWarning(
-            AnsiWarningMessage{AnsiColor16Enum::white,
+            AnsiWarningMessage{AnsiColor16Enum::WHITE,
                                AnsiColor16Enum::red,
                                ENCRYPTION_WARNING,
                                "This connection is not secure! Disconnect and enable secure"
@@ -519,6 +519,6 @@ void MumeWebSocket::onSslErrors(const QList<QSslError> &errors)
 #endif
 
     m_outputs.onSocketWarning(
-        AnsiWarningMessage{AnsiColor16Enum::white, AnsiColor16Enum::red, ENCRYPTION_WARNING, msg});
+        AnsiWarningMessage{AnsiColor16Enum::WHITE, AnsiColor16Enum::red, ENCRYPTION_WARNING, msg});
 }
 #endif

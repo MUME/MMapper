@@ -27,7 +27,7 @@ class QSslError;
 
 struct NODISCARD AnsiWarningMessage final
 {
-    AnsiColor16Enum fg = AnsiColor16Enum::white;
+    AnsiColor16Enum fg = AnsiColor16Enum::WHITE;
     AnsiColor16Enum bg = AnsiColor16Enum::red;
     QString title;
     QString msg;
