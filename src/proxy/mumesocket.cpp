@@ -10,6 +10,7 @@
 #include "../global/ConfigConsts-Computed.h"
 #include "../global/Consts.h"
 #include "../global/io.h"
+#include "ServerAddress.h"
 
 #include <tuple>
 
@@ -65,16 +66,6 @@ QString RejectedCertificate::getFingerprint() const
     return QString::fromLatin1(sha256.toHex(char_consts::C_COLON)).toUpper();
 }
 
-bool isLiveMume(const QString &host, const uint16_t port)
-{
-    static constexpr const uint16_t LIVE_PORT = 4242;
-    QString name = host.trimmed().toLower();
-    if (name.endsWith(char_consts::C_PERIOD)) {
-        name.chop(1);
-    }
-    return port == LIVE_PORT && (name == "mume.org" || name == "www.mume.org");
-}
-
 MumeSocketOutputs::~MumeSocketOutputs() = default;
 
 MumeFallbackSocket::MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outputs)
@@ -118,6 +109,7 @@ MumeFallbackSocket::MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outpu
         void virt_onConnected() final
         {
             m_fallback.stopTimer();
+            m_fallback.m_established = true;
             m_outputs.onConnected();
         }
         void virt_onDisconnected() final { m_outputs.onDisconnected(); }
@@ -158,35 +150,47 @@ void MumeFallbackSocket::disconnectFromHost()
     if (m_socket && m_socket->state() != QAbstractSocket::UnconnectedState) {
         m_socket->disconnectFromHost();
     }
-    m_state = SocketTypeEnum::SSL;
+    m_fallbackPending = false;
 }
 
-void MumeFallbackSocket::advanceSocketType()
+MumeFallbackSocket::SocketTypeEnum MumeFallbackSocket::getPreferredSocketType()
 {
-    if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
-        m_state = SocketTypeEnum::WEBSOCKET;
-        return;
+    if (supportsSsl()) {
+        return SocketTypeEnum::SSL;
     }
-    if (m_state == SocketTypeEnum::SSL && !supportsSsl()) {
-        m_state = NO_WEBSOCKET ? SocketTypeEnum::INSECURE : SocketTypeEnum::WEBSOCKET;
+    return NO_WEBSOCKET ? SocketTypeEnum::INSECURE : SocketTypeEnum::WEBSOCKET;
+}
+
+QUrl MumeFallbackSocket::getWebSocketUrl()
+{
+    if (NO_WEBSOCKET) {
+        return QUrl{};
     }
-    if (m_state == SocketTypeEnum::WEBSOCKET && NO_WEBSOCKET) {
-        m_state = SocketTypeEnum::INSECURE;
+    const auto &settings = getConfig().connection;
+    const QString &host = settings.remoteServerName;
+    if (!settings.webSocketUrl.isEmpty()) {
+        return parseWebSocketUrl(settings.webSocketUrl);
     }
-    if (m_state == SocketTypeEnum::INSECURE && (supportsSsl() || !NO_WEBSOCKET)
-        && getConfig().connection.tlsEncryption) {
-        // Request user to disable encryption
-        m_outputs.onSocketError("Attempt was rejected because insecure connections are"
-                                " disabled in your MMapper preferences. Disable requiring"
-                                " encryption at your own risk and try again.");
-        disconnectFromHost();
-        return;
+    if (getPreferredSocketType() == SocketTypeEnum::WEBSOCKET) {
+        // It's not a fallback, but the only way to connect.
+        return makeWebSocketUrl(host);
     }
+    return parseWebSocketUrl(getDefaultWebSocketUrl(host, settings.remotePort));
+}
+
+void MumeFallbackSocket::beginAttempt()
+{
+    const auto &settings = getConfig().connection;
+    m_host = settings.remoteServerName;
+    m_port = settings.remotePort;
+    m_webSocketUrl = getWebSocketUrl();
+    m_unverified = false;
 }
 
 void MumeFallbackSocket::connectToHost()
 {
-    startConnecting(QByteArray{});
+    beginAttempt();
+    startConnecting(getPreferredSocketType());
 }
 
 bool MumeFallbackSocket::canConnectUnverified() const
@@ -204,7 +208,9 @@ void MumeFallbackSocket::connectToHostUnverified()
         return;
     }
     const QByteArray acceptedSha256 = m_rejected->sha256;
-    startConnecting(acceptedSha256);
+    beginAttempt();
+    m_unverified = true;
+    startConnecting(SocketTypeEnum::SSL, acceptedSha256);
 }
 
 bool MumeFallbackSocket::isVerified() const
@@ -219,29 +225,28 @@ void MumeFallbackSocket::onCertificateRejected(const RejectedCertificate &cert)
     m_outputs.onCertificateRejected(cert);
 }
 
-void MumeFallbackSocket::startConnecting(const QByteArray &acceptedSha256)
+void MumeFallbackSocket::startConnecting(const SocketTypeEnum type, const QByteArray &acceptedSha256)
 {
     stopTimer();
+    m_state = type;
+    m_established = false;
+    m_fallbackPending = false;
     // The user's choice only applies to a single attempt.
     m_rejected.reset();
-    advanceSocketType();
-    if (m_socket != nullptr) {
-        m_socket->deleteLater();
-    }
     auto &wrapper = deref(m_wrapper);
     switch (m_state) {
     case SocketTypeEnum::SSL:
 #ifndef Q_OS_WASM
-        m_socket.reset(new MumeSslSocket(this, wrapper, acceptedSha256));
+        m_socket.reset(new MumeSslSocket(this, wrapper, m_host, m_port, acceptedSha256));
 #endif
         break;
     case SocketTypeEnum::WEBSOCKET:
         assert(!NO_WEBSOCKET);
-        m_socket.reset(new MumeWebSocket(this, wrapper));
+        m_socket.reset(new MumeWebSocket(this, wrapper, m_webSocketUrl));
         break;
     case SocketTypeEnum::INSECURE:
 #ifndef Q_OS_WASM
-        m_socket.reset(new MumeTcpSocket(this, wrapper));
+        m_socket.reset(new MumeTcpSocket(this, wrapper, m_host, m_port));
 #endif
         break;
     default:
@@ -263,37 +268,38 @@ void MumeFallbackSocket::onSocketError(const QString &errorString)
     // Otherwise the same attempt would later be reported as having timed out, too.
     stopTimer();
 
-    if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
-        m_outputs.onSocketError(errorString);
-        disconnectFromHost();
+    if (m_fallbackPending) {
         return;
-    } else if (m_state == SocketTypeEnum::INSECURE) {
-        m_outputs.onSocketError(errorString);
-        disconnectFromHost();
-        return;
-    } else {
-        m_outputs.onSocketWarning(AnsiWarningMessage{AnsiColor16Enum::white,
-                                                     AnsiColor16Enum::yellow,
-                                                     CONNECTION_WARNING,
-                                                     errorString});
     }
 
-    advanceSocketType();
-
-    switch (m_state) {
-    case SocketTypeEnum::WEBSOCKET:
-        m_outputs.onSocketStatus("Attempting using WebSocket...");
-        break;
-    case SocketTypeEnum::INSECURE:
-        m_outputs.onSocketStatus("Attempting insecure plain text...");
-        break;
-    case SocketTypeEnum::SSL:
-        m_outputs.onSocketError("Unable to connect to MUME.");
+    if (m_established || m_state == SocketTypeEnum::INSECURE
+        || CURRENT_PLATFORM == PlatformEnum::Wasm) {
+        m_outputs.onSocketError(errorString);
+        disconnectFromHost();
         return;
-    default:
-        assert(false);
-    };
-    connectToHost();
+    }
+
+    // The user agreed to connect to one particular server, so that has no fallback.
+    if (m_state == SocketTypeEnum::SSL && !m_unverified) {
+        if (!m_webSocketUrl.isEmpty()) {
+            m_outputs.onSocketWarning(AnsiWarningMessage{AnsiColor16Enum::white,
+                                                         AnsiColor16Enum::yellow,
+                                                         CONNECTION_WARNING,
+                                                         errorString});
+            m_outputs.onSocketStatus(
+                QString("Attempting using WebSocket at %1 ...").arg(m_webSocketUrl.toString()));
+            // This may have been called by the socket that's about to be replaced.
+            m_fallbackPending = true;
+            QTimer::singleShot(0, this, [this]() {
+                if (m_fallbackPending) {
+                    startConnecting(SocketTypeEnum::WEBSOCKET);
+                }
+            });
+            return;
+        }
+    }
+
+    m_outputs.onSocketError("Unable to connect: " + errorString);
 }
 
 bool MumeFallbackSocket::isConnectedOrConnecting() const
@@ -311,9 +317,15 @@ void MumeSocket::virt_onError2(const QString &errorString)
 }
 
 #ifndef Q_OS_WASM
-MumeSslSocket::MumeSslSocket(QObject *parent, MumeSocketOutputs &outputs, QByteArray acceptedSha256)
+MumeSslSocket::MumeSslSocket(QObject *parent,
+                             MumeSocketOutputs &outputs,
+                             QString host,
+                             const uint16_t port,
+                             QByteArray acceptedSha256)
     : MumeSocket(parent, outputs)
     , m_socket{this}
+    , m_host{std::move(host)}
+    , m_port{port}
     , m_acceptedSha256{std::move(acceptedSha256)}
 {
     const auto get_ssl_config = [this]() {
@@ -348,10 +360,7 @@ MumeSslSocket::~MumeSslSocket()
 void MumeSslSocket::virt_connectToHost()
 {
     // REVISIT: Most clients tell the user where they're connecting.
-    const auto &settings = getConfig().connection;
-    m_socket.connectToHostEncrypted(settings.remoteServerName,
-                                    settings.remotePort,
-                                    QIODevice::ReadWrite);
+    m_socket.connectToHostEncrypted(m_host, m_port, QIODevice::ReadWrite);
 }
 
 void MumeSslSocket::virt_disconnectFromHost()
@@ -371,7 +380,8 @@ QAbstractSocket::SocketState MumeSslSocket::virt_state()
 
 bool MumeSslSocket::virt_isVerified() const
 {
-    return m_socket.isEncrypted() && !m_acceptedUnverified;
+    return m_socket.state() == QAbstractSocket::ConnectedState && m_socket.isEncrypted()
+           && !m_acceptedUnverified;
 }
 
 void MumeSslSocket::virt_onConnect()
@@ -444,9 +454,8 @@ void MumeSslSocket::slot_onSslErrors(const QList<QSslError> &errors)
     }
 
     // Not ignoring the errors causes the handshake to fail; see virt_onError().
-    const auto &settings = getConfig().connection;
-    m_rejected = RejectedCertificate{m_socket.peerName(),
-                                     settings.remotePort,
+    m_rejected = RejectedCertificate{m_host,
+                                     m_port,
                                      msg,
                                      QLocale::system().toString(cert.expiryDate(),
                                                                 QLocale::LongFormat),
@@ -473,8 +482,7 @@ void MumeSslSocket::virt_sendToMud(const TelnetIacBytes &ba)
 
 void MumeTcpSocket::virt_connectToHost()
 {
-    const auto &settings = getConfig().connection;
-    m_socket.connectToHost(settings.remoteServerName, settings.remotePort);
+    m_socket.connectToHost(m_host, m_port);
 }
 
 void MumeTcpSocket::virt_onConnect()
@@ -509,11 +517,12 @@ void MumeTcpSocket::virt_onConnect()
 }
 #endif
 
-MumeWebSocket::MumeWebSocket(QObject *parent, MumeSocketOutputs &outputs)
+MumeWebSocket::MumeWebSocket(QObject *parent, MumeSocketOutputs &outputs, QUrl url)
     : MumeSocket(parent, outputs)
 #ifndef MMAPPER_NO_WEBSOCKET
     , m_socket{QLatin1String(""), QWebSocketProtocol::VersionLatest, this}
 #endif
+    , m_url{std::move(url)}
 {
 #ifndef MMAPPER_NO_WEBSOCKET
     connect(&m_socket,
@@ -553,15 +562,8 @@ MumeWebSocket::~MumeWebSocket()
 
 void MumeWebSocket::virt_connectToHost()
 {
-    const auto &conf = getConfig().connection;
-    QUrl url;
-    url.setScheme("wss");
-    url.setHost(conf.remoteServerName);
-    url.setPort(443);
-    url.setPath("/ws-play/");
-
 #ifndef MMAPPER_NO_WEBSOCKET
-    QNetworkRequest req(url);
+    QNetworkRequest req(m_url);
     req.setRawHeader("Sec-WebSocket-Protocol", "binary");
     m_socket.open(req);
 #endif

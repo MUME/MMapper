@@ -27,6 +27,7 @@
 #include "../roompanel/RoomManager.h"
 #include "AbstractSocket.h"
 #include "MudTelnet.h"
+#include "ServerAddress.h"
 #include "UserTelnet.h"
 #include "connectionlistener.h"
 #include "mumesocket.h"

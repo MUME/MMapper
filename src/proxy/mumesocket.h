@@ -20,6 +20,7 @@
 #include <QSslSocket>
 #include <QString>
 #include <QTimer>
+#include <QUrl>
 
 #ifndef MMAPPER_NO_WEBSOCKET
 #include <QWebSocket>
@@ -48,9 +49,6 @@ struct NODISCARD RejectedCertificate final
 
     NODISCARD QString getFingerprint() const;
 };
-
-/// True for the address of the live game, whose certificate should always be valid.
-NODISCARD extern bool isLiveMume(const QString &host, uint16_t port);
 
 struct NODISCARD MumeSocketOutputs
 {
@@ -94,8 +92,17 @@ private:
     std::unique_ptr<MumeSocketOutputs> m_wrapper;
     QTimer m_timer;
     MumeSocketOutputs &m_outputs;
+    /// The server used by the current attempt; the settings may change in the meantime.
+    QString m_host;
+    uint16_t m_port = 0;
+    QUrl m_webSocketUrl;
     /// The certificate refused by the most recent attempt; it's what the user may choose to accept.
     std::optional<RejectedCertificate> m_rejected;
+    /// The user agreed to connect to a server that can't be verified.
+    bool m_unverified = false;
+    /// The current socket has connected successfully, even if it's since been lost.
+    bool m_established = false;
+    bool m_fallbackPending = false;
 
 public:
     explicit MumeFallbackSocket(QObject *parent, MumeSocketOutputs &outputs);
@@ -116,11 +123,13 @@ public:
     NODISCARD bool isVerified() const;
 
 private:
-    void startConnecting(const QByteArray &acceptedSha256);
+    void beginAttempt();
+    NODISCARD static SocketTypeEnum getPreferredSocketType();
+    NODISCARD static QUrl getWebSocketUrl();
+    void startConnecting(SocketTypeEnum type, const QByteArray &acceptedSha256 = {});
     void onCertificateRejected(const RejectedCertificate &cert);
     void onSocketError(const QString &errorString);
     void stopTimer() { m_timer.stop(); }
-    void advanceSocketType();
 };
 
 class NODISCARD_QOBJECT MumeSocket : public QObject
@@ -190,6 +199,8 @@ class NODISCARD_QOBJECT MumeSslSocket : public MumeSocket
 protected:
     io::buffer<(1 << 13)> m_buffer;
     QSslSocket m_socket;
+    const QString m_host;
+    const uint16_t m_port;
 
 private:
     /// The user agreed to connect to a server using this unverifiable certificate.
@@ -200,6 +211,8 @@ private:
 public:
     explicit MumeSslSocket(QObject *parent,
                            MumeSocketOutputs &outputs,
+                           QString host,
+                           uint16_t port,
                            QByteArray acceptedSha256 = {});
     ~MumeSslSocket() override;
 
@@ -223,8 +236,11 @@ class NODISCARD_QOBJECT MumeTcpSocket final : public MumeSslSocket
     Q_OBJECT
 
 public:
-    explicit MumeTcpSocket(QObject *parent, MumeSocketOutputs &outputs)
-        : MumeSslSocket(parent, outputs)
+    explicit MumeTcpSocket(QObject *parent,
+                           MumeSocketOutputs &outputs,
+                           const QString &host,
+                           const uint16_t port)
+        : MumeSslSocket(parent, outputs, host, port)
     {}
 
 private:
@@ -242,9 +258,10 @@ private:
     QWebSocket m_socket;
 #endif
     QTimer m_pingTimer;
+    const QUrl m_url;
 
 public:
-    explicit MumeWebSocket(QObject *parent, MumeSocketOutputs &outputs);
+    explicit MumeWebSocket(QObject *parent, MumeSocketOutputs &outputs, QUrl url);
     ~MumeWebSocket() override;
 
 private:
@@ -261,7 +278,14 @@ private:
 #endif
     }
     // It always uses wss, and never ignores certificate errors.
-    NODISCARD bool virt_isVerified() const final { return true; }
+    NODISCARD bool virt_isVerified() const final
+    {
+#ifndef MMAPPER_NO_WEBSOCKET
+        return m_socket.state() == QAbstractSocket::ConnectedState;
+#else
+        return false;
+#endif
+    }
     void virt_onError(QAbstractSocket::SocketError e) final;
 
 protected slots:

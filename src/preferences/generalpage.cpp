@@ -315,12 +315,27 @@ void GeneralPage::slot_selectWorldFileButtonClicked(bool /*unused*/)
 
 void GeneralPage::slot_remoteNameTextChanged(const QString & /*unused*/)
 {
-    setConfig().connection.remoteServerName = ui->remoteName->text();
+    setServer(ui->remoteName->text(), getConfig().connection.remotePort);
+}
+
+void GeneralPage::setServer(const QString &host, const uint16_t port)
+{
+    auto &connection = setConfig().connection;
+    if (connection.remoteServerName == host && connection.remotePort == port) {
+        // The page is only being loaded.
+        return;
+    }
+    connection.remoteServerName = host;
+    connection.remotePort = port;
+    // It belongs to the previous server.
+    connection.webSocketUrl.clear();
+    emit sig_serverChanged();
 }
 
 void GeneralPage::slot_remotePortValueChanged(int /*unused*/)
 {
-    setConfig().connection.remotePort = static_cast<uint16_t>(ui->remotePort->value());
+    setServer(getConfig().connection.remoteServerName,
+              static_cast<uint16_t>(ui->remotePort->value()));
 }
 
 void GeneralPage::slot_emulatedExitsStateChanged(bool /*unused*/)

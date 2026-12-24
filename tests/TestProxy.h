@@ -26,5 +26,7 @@ private Q_SLOTS:
     static void newEnvironTest();
     static void charLoginTest();
     static void liveMumeTest();
+    static void webSocketUrlTest();
     static void certificateTest();
+    static void webSocketFallbackTest();
 };

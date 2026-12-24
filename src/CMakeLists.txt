@@ -635,6 +635,8 @@ set(mmapper_SRCS
     proxy/ProxyHost.h
     proxy/proxy.cpp
     proxy/proxy.h
+    proxy/ServerAddress.cpp
+    proxy/ServerAddress.h
     proxy/telnetfilter.cpp
     proxy/telnetfilter.h
     roompanel/RoomManager.cpp
@@ -899,6 +901,8 @@ set(mm_shared_SRCS
     proxy/GmcpUtils.h
     proxy/NewEnviron.cpp
     proxy/NewEnviron.h
+    proxy/ServerAddress.cpp
+    proxy/ServerAddress.h
     proxy/telnetfilter.cpp
     proxy/telnetfilter.h
     roompanel/RoomMob.cpp
