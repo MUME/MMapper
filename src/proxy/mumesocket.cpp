@@ -247,8 +247,9 @@ void MumeFallbackSocket::startConnecting(const QByteArray &acceptedSha256)
     default:
         assert(false);
     }
-    m_socket->connectToHost();
+    // This has to be first, because an error that's reported immediately stops the timer.
     m_timer.start();
+    m_socket->connectToHost();
 }
 
 void MumeFallbackSocket::sendToMud(const TelnetIacBytes &ba)
@@ -259,6 +260,9 @@ void MumeFallbackSocket::sendToMud(const TelnetIacBytes &ba)
 
 void MumeFallbackSocket::onSocketError(const QString &errorString)
 {
+    // Otherwise the same attempt would later be reported as having timed out, too.
+    stopTimer();
+
     if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
         m_outputs.onSocketError(errorString);
         disconnectFromHost();
