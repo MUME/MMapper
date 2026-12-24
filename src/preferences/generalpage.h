@@ -36,7 +36,6 @@ public slots:
     void slot_loadConfig();
     void slot_remoteNameTextChanged(const QString &);
     void slot_remotePortValueChanged(int);
-    void slot_localPortValueChanged(int);
 
     void slot_emulatedExitsStateChanged(bool);
     void slot_showHiddenExitFlagsStateChanged(bool);
