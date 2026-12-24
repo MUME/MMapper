@@ -594,6 +594,8 @@ set(mmapper_SRCS
     preferences/grouppage.h
     preferences/ManagePasswordDialog.cpp
     preferences/ManagePasswordDialog.h
+    preferences/connectionpage.cpp
+    preferences/connectionpage.h
     preferences/mumeprotocolpage.cpp
     preferences/mumeprotocolpage.h
     preferences/parserpage.cpp
@@ -750,6 +752,7 @@ set(mmapper_UIS
     preferences/generalpage.ui
     preferences/graphicspage.ui
     preferences/grouppage.ui
+    preferences/connectionpage.ui
     preferences/mumeprotocolpage.ui
     preferences/ManagePasswordDialog.ui
     preferences/parserpage.ui

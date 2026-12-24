@@ -57,7 +57,7 @@ const volatile bool g_showVersionInWelcomeMessage = IS_DEBUG_BUILD;
 constexpr const auto whiteOnCyan = getRawAnsi(AnsiColor16Enum::white, AnsiColor16Enum::cyan);
 
 constexpr const std::string_view REQUIRE_VERIFIED_HINT
-    = "To allow this at your own risk, disable \"Require verified server\" in MMapper's General preferences.";
+    = "To allow this at your own risk, disable \"Require verified server\" under Advanced Connection in MMapper's preferences.";
 
 NODISCARD ProxyHost &getProxyHost(ConnectionListener &listener)
 {

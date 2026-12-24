@@ -11,6 +11,7 @@
 #include "autologpage.h"
 #include "clientpage.h"
 #include "communicationspanelpage.h"
+#include "connectionpage.h"
 #include "generalpage.h"
 #include "graphicspage.h"
 #include "grouppage.h"
@@ -118,6 +119,9 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
                                                   tr("Communications Panel"),
                                                   ":/icons/terminal.png");
     m_communicationsPanelPage = m_pages.last().container;
+    auto *const connectionPage = addPage(new ConnectionPage(this),
+                                         tr("Advanced Connection"),
+                                         ":/icons/generalcfg.png");
 
     // Scrolling the pages must not change a combo box, spin box or slider
     // that happens to pass under the pointer; see eventFilter().
@@ -167,6 +171,7 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
     connect(generalPage, &GeneralPage::sig_reloadConfig, this, [this]() { emit sig_loadConfig(); });
 
     connect(this, &ConfigDialog::sig_loadConfig, generalPage, &GeneralPage::slot_loadConfig);
+    connect(this, &ConfigDialog::sig_loadConfig, connectionPage, &ConnectionPage::slot_loadConfig);
     connect(this, &ConfigDialog::sig_loadConfig, graphicsPage, &GraphicsPage::slot_loadConfig);
     connect(this,
             &ConfigDialog::sig_seasonalTilesetsChanged,
