@@ -31,6 +31,7 @@ public:
 
 signals:
     void sig_reloadConfig();
+    void sig_serverChanged();
 
 public slots:
     void slot_loadConfig();
@@ -52,4 +53,5 @@ public slots:
 
 private:
     void updateAutoLoginEnabled();
+    void setServer(const QString &host, uint16_t port);
 };

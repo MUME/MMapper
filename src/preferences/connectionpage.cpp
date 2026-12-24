@@ -4,6 +4,7 @@
 #include "connectionpage.h"
 
 #include "../configuration/configuration.h"
+#include "../proxy/ServerAddress.h"
 #include "ui_connectionpage.h"
 
 #include <QSslSocket>
@@ -21,6 +22,17 @@ ConnectionPage::ConnectionPage(QWidget *const parent)
     connect(ui->requireVerifiedCheckBox, &QCheckBox::clicked, this, [](const bool checked) {
         setConfig().connection.requireVerified = checked;
     });
+
+    connect(ui->webSocketUrl, &QLineEdit::textEdited, this, [this](const QString &text) {
+        const QString url = text.trimmed();
+        const bool valid = url.isEmpty() || !parseWebSocketUrl(url).isEmpty();
+        ui->webSocketErrorLabel->setVisible(!valid);
+        if (valid) {
+            setConfig().connection.webSocketUrl = url;
+        }
+    });
+    ui->webSocketErrorLabel->hide();
+    ui->webSocketGroupBox->setDisabled(NO_WEBSOCKET);
 
     connect(ui->localPort, QOverload<int>::of(&QSpinBox::valueChanged), this, [](const int value) {
         setConfig().connection.localPort = static_cast<uint16_t>(value);
@@ -45,8 +57,12 @@ ConnectionPage::ConnectionPage(QWidget *const parent)
             });
 
     if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
-        // The browser takes care of the connection, and there is no local proxy.
-        setDisabled(true);
+        // The browser takes care of encryption, and there is no local proxy.
+        ui->securityGroupBox->setDisabled(true);
+        ui->proxyGroupBox->setDisabled(true);
+        // The WebSocket isn't a fallback, but the only way to connect.
+        ui->webSocketGroupBox->setTitle(tr("WebSocket"));
+        ui->webSocketHelpLabel->setText(tr("Usually left empty."));
     }
 }
 
@@ -59,6 +75,16 @@ void ConnectionPage::slot_loadConfig()
 {
     const auto &config = getConfig();
     const auto &connection = config.connection;
+
+    const QString defaultUrl = (CURRENT_PLATFORM == PlatformEnum::Wasm)
+                                   ? makeWebSocketUrl(connection.remoteServerName).toString()
+                                   : getDefaultWebSocketUrl(connection.remoteServerName,
+                                                            connection.remotePort);
+    ui->webSocketUrl->setPlaceholderText(defaultUrl.isEmpty()
+                                             ? tr("None (example: wss://example.org/ws-play/)")
+                                             : tr("Automatic (%1)").arg(defaultUrl));
+    ui->webSocketUrl->setText(connection.webSocketUrl);
+    ui->webSocketErrorLabel->hide();
 
     ui->localPort->setValue(connection.localPort);
 #ifdef Q_OS_WASM

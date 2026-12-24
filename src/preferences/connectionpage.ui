@@ -43,6 +43,46 @@
      </layout>
     </widget>
    </item>
+   <item row="1" column="0">
+    <widget class="QGroupBox" name="webSocketGroupBox">
+     <property name="title">
+      <string>WebSocket Fallback</string>
+     </property>
+     <layout class="QGridLayout" name="webSocketLayout">
+      <item row="0" column="0" colspan="2">
+       <widget class="QLabel" name="webSocketHelpLabel">
+        <property name="text">
+         <string>Used if the direct connection fails. Usually left empty.</string>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="webSocketLabel">
+        <property name="text">
+         <string>Address:</string>
+        </property>
+        <property name="buddy">
+         <cstring>webSocketUrl</cstring>
+        </property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QLineEdit" name="webSocketUrl">
+        <property name="toolTip">
+         <string>Cleared when you change the remote server</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QLabel" name="webSocketErrorLabel">
+        <property name="text">
+         <string>Not saved: must start with wss://</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
    <item row="2" column="0">
     <widget class="QGroupBox" name="proxyGroupBox">
      <property name="title">
@@ -154,6 +194,7 @@
  <tabstops>
   <tabstop>encryptionCheckBox</tabstop>
   <tabstop>requireVerifiedCheckBox</tabstop>
+  <tabstop>webSocketUrl</tabstop>
   <tabstop>localPort</tabstop>
   <tabstop>charsetComboBox</tabstop>
   <tabstop>proxyListensOnAnyInterfaceCheckBox</tabstop>

@@ -9,6 +9,7 @@
 #include "../src/proxy/GmcpModule.h"
 #include "../src/proxy/GmcpUtils.h"
 #include "../src/proxy/NewEnviron.h"
+#include "../src/proxy/ServerAddress.h"
 #include "../src/proxy/mumesocket.h"
 #include "../src/proxy/telnetfilter.h"
 
@@ -23,6 +24,9 @@
 #include <QSslKey>
 #include <QSslSocket>
 #include <QTcpServer>
+#ifndef MMAPPER_NO_WEBSOCKET
+#include <QWebSocketServer>
+#endif
 #include <QtTest/QtTest>
 
 namespace {
@@ -416,6 +420,22 @@ void TestProxy::liveMumeTest()
     QVERIFY(!isLiveMume("notmume.org", 4242));
 }
 
+void TestProxy::webSocketUrlTest()
+{
+    QVERIFY(!parseWebSocketUrl(getDefaultWebSocketUrl("mume.org", 4242)).isEmpty());
+    // a test server must never fall back to the live game
+    QCOMPARE(getDefaultWebSocketUrl("mume.org", 4242), QString{"wss://mume.org/ws-play/"});
+    QCOMPARE(makeWebSocketUrl("::1").toString(), QString{"wss://[::1]/ws-play/"});
+    QVERIFY(getDefaultWebSocketUrl("mume.org", 4243).isEmpty());
+    QVERIFY(getDefaultWebSocketUrl("localhost", 4242).isEmpty());
+
+    QCOMPARE(parseWebSocketUrl(" wss://mume.org:444/ws-test/ ").port(), 444);
+    for (const char *const bad :
+         {"", "mume.org", "ws://mume.org/", "https://mume.org/", "wss://", "wss://a:b@mume.org/"}) {
+        QVERIFY2(parseWebSocketUrl(bad).isEmpty(), bad);
+    }
+}
+
 void TestProxy::certificateTest()
 {
     if (QSslSocket::activeBackend() != "openssl") {
@@ -469,11 +489,20 @@ void TestProxy::certificateTest()
     QVERIFY(waitFor([&]() { return outputs.rejected.size() == size_t{2}; }));
     QCOMPARE(outputs.connected, 1);
 
+    // changing the settings doesn't affect an attempt that's already in progress
+    socket.connectToHost();
+    settings.remotePort = 1;
+    QVERIFY(waitFor([&]() { return outputs.rejected.size() == size_t{3}; }));
+    QCOMPARE(outputs.rejected[2].port, server.serverPort());
+    QVERIFY(!socket.canConnectUnverified());
+    settings.remotePort = server.serverPort();
+    QVERIFY(socket.canConnectUnverified());
+
     // a different certificate is refused
     server.identity = identityB;
     socket.connectToHostUnverified();
-    QVERIFY(waitFor([&]() { return outputs.rejected.size() == size_t{3}; }));
-    QCOMPARE(outputs.rejected[2].sha256,
+    QVERIFY(waitFor([&]() { return outputs.rejected.size() == size_t{4}; }));
+    QCOMPARE(outputs.rejected[3].sha256,
              QSslCertificate{identityB.cert}.digest(QCryptographicHash::Sha256));
     QCOMPARE(outputs.connected, 1);
     QCOMPARE(outputs.errors, 0);
@@ -488,6 +517,63 @@ void TestProxy::certificateTest()
     QVERIFY(socket.isVerified());
     QCOMPARE(outputs.warnings, 1);
     QSslConfiguration::setDefaultConfiguration(oldConfig);
+}
+
+void TestProxy::webSocketFallbackTest()
+{
+#ifdef MMAPPER_NO_WEBSOCKET
+    QSKIP("Built without WebSocket support");
+#else
+    if (QSslSocket::activeBackend() != "openssl") {
+        QSKIP("The local TLS server is only tested with the OpenSSL backend");
+    }
+
+    QWebSocketServer server{"test", QWebSocketServer::SecureMode};
+    auto serverConfig = QSslConfiguration::defaultConfiguration();
+    serverConfig.setLocalCertificate(QSslCertificate{identityA.cert});
+    serverConfig.setPrivateKey(QSslKey{identityA.key, QSsl::Rsa});
+    server.setSslConfiguration(serverConfig);
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+
+    // find a port that refuses connections
+    QTcpServer unused;
+    QVERIFY(unused.listen(QHostAddress::LocalHost));
+    auto &settings = setConfig().connection;
+    settings.remoteServerName = "localhost";
+    settings.remotePort = unused.serverPort();
+    unused.close();
+
+    TestSocketOutputs outputs;
+    MumeFallbackSocket socket{nullptr, outputs};
+
+    // there's no default fallback for this server
+    settings.webSocketUrl.clear();
+    socket.connectToHost();
+    QVERIFY(waitFor([&]() { return outputs.errors == 1; }));
+    QCOMPARE(outputs.connected, 0);
+
+    // the fallback's certificate has to be valid
+    settings.webSocketUrl = QString("wss://localhost:%1/test/").arg(server.serverPort());
+    socket.connectToHost();
+    QVERIFY(waitFor([&]() { return outputs.errors == 2; }));
+    QCOMPARE(outputs.connected, 0);
+
+    const auto oldConfig = QSslConfiguration::defaultConfiguration();
+    auto sslConfig = oldConfig;
+    sslConfig.addCaCertificate(QSslCertificate{identityA.cert});
+    QSslConfiguration::setDefaultConfiguration(sslConfig);
+    socket.connectToHost();
+    // the fallback belongs to the server that this attempt started with
+    settings.webSocketUrl = "wss://localhost:1/other/";
+    QVERIFY(!socket.isVerified());
+    QVERIFY(waitFor([&]() { return outputs.connected == 1; }));
+    QCOMPARE(outputs.errors, 2);
+    QVERIFY(socket.isVerified());
+    socket.disconnectFromHost();
+    QVERIFY(waitFor([&]() { return !socket.isVerified(); }));
+    QSslConfiguration::setDefaultConfiguration(oldConfig);
+    settings.webSocketUrl.clear();
+#endif
 }
 
 QTEST_MAIN(TestProxy)

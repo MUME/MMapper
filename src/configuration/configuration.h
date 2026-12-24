@@ -109,6 +109,7 @@ public:
         uint16_t localPort = 0u; /// Port to bind to on local machine
         bool tlsEncryption = false;
         bool requireVerified = true; /// Never offer to connect if the certificate is invalid
+        QString webSocketUrl;        /// Used if a direct connection fails; empty for the default
         bool proxyConnectionStatus = false;
         bool proxyListensOnAnyInterface = false;
 
