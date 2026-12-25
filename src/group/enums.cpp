@@ -11,10 +11,10 @@ namespace test {
 void test_group_enums()
 {
     for (auto x : DEFINED_CHARACTER_POSITIONS) {
-        assert(x != CharacterPositionEnum::UNDEFINED);
+        TEST_ASSERT(x != CharacterPositionEnum::UNDEFINED);
     }
     for (auto x : DEFINED_CHARACTER_TYPES) {
-        assert(x != CharacterTypeEnum::UNDEFINED);
+        TEST_ASSERT(x != CharacterTypeEnum::UNDEFINED);
     }
     TEST_ASSERT(DEFINED_CHARACTER_POSITIONS.size() == NUM_CHARACTER_POSITIONS - 1);
     TEST_ASSERT(DEFINED_CHARACTER_TYPES.size() == NUM_CHARACTER_TYPES - 1);

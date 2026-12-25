@@ -494,7 +494,7 @@ void MapCanvas::setViewportAndMvp(const int width, const int height, const qreal
     auto &gl = getOpenGL();
     gl.glViewport(0, 0, width, height);
 
-    const auto size = getViewport().size;
+    MAYBE_UNUSED const auto size = getViewport().size;
     assert(size.x == width);
     assert(size.y == height);
 

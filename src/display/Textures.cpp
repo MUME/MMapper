@@ -198,7 +198,7 @@ MMTexture::MMTexture(Badge<MMTexture>, std::vector<QImage> images, bool forbidUp
 
     const auto &front = m_sourceData->m_images.front();
     size_t level = 0;
-    for (const auto &im : m_sourceData->m_images) {
+    for (MAYBE_UNUSED const auto &im : m_sourceData->m_images) {
         assert(im.width() == im.height());
         assert(im.width() == (front.width() >> level));
         assert(im.height() == (front.height() >> level));

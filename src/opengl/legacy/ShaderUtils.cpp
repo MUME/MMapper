@@ -45,7 +45,7 @@ static void foreach_line(const Source &source, Callback &&callback)
     }
 }
 
-static void print(std::ostream &os, const Source &source)
+MAYBE_UNUSED static void print(std::ostream &os, const Source &source)
 {
     const int width = std::invoke([&source]() -> int {
         int line = 0;

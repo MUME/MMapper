@@ -37,7 +37,7 @@ void RoomSignalHandler::keep(const RoomId room,
                              const RoomId fromId,
                              ChangeList &changes)
 {
-    auto it_hold_count = m_holdCount.find(room);
+    MAYBE_UNUSED const auto it_hold_count = m_holdCount.find(room);
     assert(it_hold_count != m_holdCount.end() && it_hold_count->second != 0);
     assert(m_owners.contains(room));
 

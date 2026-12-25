@@ -108,7 +108,7 @@ void RemoteEditProcess::terminateSynchronously()
     }
 }
 
-void RemoteEditProcess::virt_onFinished(int exitCode, QProcess::ExitStatus status)
+void RemoteEditProcess::onFinished(int exitCode, QProcess::ExitStatus status)
 {
     qDebug() << "Edit session process finished with code" << exitCode;
     if (status != QProcess::NormalExit) {
@@ -147,7 +147,7 @@ void RemoteEditProcess::virt_onFinished(int exitCode, QProcess::ExitStatus statu
     emit sig_save(content);
 }
 
-void RemoteEditProcess::virt_onError(QProcess::ProcessError /*error*/)
+void RemoteEditProcess::onError(QProcess::ProcessError /*error*/)
 {
     qWarning() << "View session encountered an error:" << m_process.errorString();
     qWarning() << "Output:" << m_process.readAll();

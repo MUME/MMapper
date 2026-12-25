@@ -3,12 +3,10 @@
 // Copyright (C) 2025 The MMapper Authors
 
 #include "RuleOf5.h"
+#include "immer.h"
 #include "macros.h"
 
 #include <stdexcept>
-
-#include <immer/algorithm.hpp>
-#include <immer/set.hpp>
 
 template<typename T>
 struct NODISCARD ImmUnorderedSet final

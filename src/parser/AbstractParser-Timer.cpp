@@ -48,7 +48,7 @@ void AbstractParser::parseTimer(StringView input)
             const auto v = getAnyVectorReversed(args);
 
             if constexpr ((IS_DEBUG_BUILD)) {
-                const auto &append = v[1].getString();
+                MAYBE_UNUSED const auto &append = v[1].getString();
                 assert(append == "countdown");
             }
 
@@ -73,7 +73,7 @@ void AbstractParser::parseTimer(StringView input)
             const auto v = getAnyVectorReversed(args);
 
             if constexpr ((IS_DEBUG_BUILD)) {
-                const auto &append = v[1].getString();
+                MAYBE_UNUSED const auto &append = v[1].getString();
                 assert(append == "simple");
             }
 

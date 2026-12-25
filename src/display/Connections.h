@@ -153,7 +153,6 @@ private:
 
 private:
     ConnectionFakeGL m_fake;
-    ConnectionDrawerBuffers &m_buffers;
     RoomNameBatch &m_roomNameBatch;
     const OptBounds &m_bounds;
     const int m_currentLayer;
@@ -164,12 +163,11 @@ public:
                               const int currentLayer,
                               const OptBounds &bounds)
         : m_fake{buffers}
-        , m_buffers{buffers}
         , m_roomNameBatch{roomNameBatch}
         , m_bounds{bounds}
         , m_currentLayer{currentLayer}
     {
-        assert(m_buffers.empty());
+        assert(buffers.empty());
         assert(m_roomNameBatch.empty());
     }
 
