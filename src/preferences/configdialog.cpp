@@ -11,6 +11,7 @@
 #include "autologpage.h"
 #include "clientpage.h"
 #include "communicationspanelpage.h"
+#include "connectionpage.h"
 #include "generalpage.h"
 #include "graphicspage.h"
 #include "grouppage.h"
@@ -53,17 +54,6 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
 
     setWindowTitle(tr("Preferences"));
 
-    auto generalPage = new GeneralPage(this);
-    auto graphicsPage = new GraphicsPage(this);
-    auto parserPage = new ParserPage(this);
-    auto clientPage = new ClientPage(this);
-    auto groupPage = new GroupPage(this);
-    auto autoLogPage = new AutoLogPage(this);
-    auto audioPage = new AudioPage(this);
-    auto mumeProtocolPage = new MumeProtocolPage(this);
-    auto pathmachinePage = new PathmachinePage(this);
-    auto communicationsPanelPage = new CommunicationsPanelPage(this);
-
     const auto makeSectionHeader = [](const QString &name,
                                       QWidget *const headerParent) -> QWidget * {
         auto *container = new QWidget(headerParent);
@@ -85,7 +75,8 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
         return container;
     };
 
-    auto addPage = [this, &makeSectionHeader](QWidget *widget,
+    // Pages are shown, and reached with the tab key, in the order they are added.
+    auto addPage = [this, &makeSectionHeader](auto *const widget,
                                               const QString &name,
                                               const QString &iconPath) {
         auto *item = new QListWidgetItem(QIcon(iconPath), name, ui->contentsWidget);
@@ -98,19 +89,39 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
 
         ui->scrollLayout->insertWidget(ui->scrollLayout->indexOf(ui->footerWidget) - 1, container);
         m_pages.append({name, widget, item, container});
+        return widget;
     };
 
-    addPage(generalPage, tr("General"), ":/icons/generalcfg.png");
-    addPage(graphicsPage, tr("Graphics"), ":/icons/graphicscfg.png");
-    addPage(parserPage, tr("Parser"), ":/icons/parsercfg.png");
-    addPage(clientPage, tr("Game Client"), ":/icons/terminal.png");
-    addPage(groupPage, tr("Group Panel"), ":/icons/group-recolor.png");
-    addPage(autoLogPage, tr("Auto Logger"), ":/icons/autologgercfg.png");
-    addPage(audioPage, tr("Audio"), ":/icons/audiocfg.png");
-    addPage(mumeProtocolPage, tr("Mume Protocol"), ":/icons/mumeprotocolcfg.png");
-    addPage(pathmachinePage, tr("Path Machine"), ":/icons/pathmachinecfg.png");
-    addPage(communicationsPanelPage, tr("Communications Panel"), ":/icons/terminal.png");
+    auto *const generalPage = addPage(new GeneralPage(this),
+                                      tr("General"),
+                                      ":/icons/generalcfg.png");
+    auto *const graphicsPage = addPage(new GraphicsPage(this),
+                                       tr("Graphics"),
+                                       ":/icons/graphicscfg.png");
+    auto *const parserPage = addPage(new ParserPage(this), tr("Parser"), ":/icons/parsercfg.png");
+    auto *const clientPage = addPage(new ClientPage(this),
+                                     tr("Game Client"),
+                                     ":/icons/terminal.png");
+    auto *const groupPage = addPage(new GroupPage(this),
+                                    tr("Group Panel"),
+                                    ":/icons/group-recolor.png");
+    auto *const autoLogPage = addPage(new AutoLogPage(this),
+                                      tr("Auto Logger"),
+                                      ":/icons/autologgercfg.png");
+    auto *const audioPage = addPage(new AudioPage(this), tr("Audio"), ":/icons/audiocfg.png");
+    auto *const mumeProtocolPage = addPage(new MumeProtocolPage(this),
+                                           tr("Mume Protocol"),
+                                           ":/icons/mumeprotocolcfg.png");
+    auto *const pathmachinePage = addPage(new PathmachinePage(this),
+                                          tr("Path Machine"),
+                                          ":/icons/pathmachinecfg.png");
+    auto *const communicationsPanelPage = addPage(new CommunicationsPanelPage(this),
+                                                  tr("Communications Panel"),
+                                                  ":/icons/terminal.png");
     m_communicationsPanelPage = m_pages.last().container;
+    auto *const connectionPage = addPage(new ConnectionPage(this),
+                                         tr("Advanced Connection"),
+                                         ":/icons/generalcfg.png");
 
     // Scrolling the pages must not change a combo box, spin box or slider
     // that happens to pass under the pointer; see eventFilter().
@@ -159,7 +170,13 @@ ConfigDialog::ConfigDialog(QWidget *const parent)
 
     connect(generalPage, &GeneralPage::sig_reloadConfig, this, [this]() { emit sig_loadConfig(); });
 
+    connect(generalPage,
+            &GeneralPage::sig_serverChanged,
+            connectionPage,
+            &ConnectionPage::slot_loadConfig);
+
     connect(this, &ConfigDialog::sig_loadConfig, generalPage, &GeneralPage::slot_loadConfig);
+    connect(this, &ConfigDialog::sig_loadConfig, connectionPage, &ConnectionPage::slot_loadConfig);
     connect(this, &ConfigDialog::sig_loadConfig, graphicsPage, &GraphicsPage::slot_loadConfig);
     connect(this,
             &ConfigDialog::sig_seasonalTilesetsChanged,

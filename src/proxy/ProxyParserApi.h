@@ -20,6 +20,8 @@ public:
 public:
     NODISCARD bool isConnected() const;
     void connectToMud();
+    void connectToMudUnverified();
+    void connectToMudUnencrypted();
     void disconnectFromMud();
 };
 

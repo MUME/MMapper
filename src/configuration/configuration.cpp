@@ -18,7 +18,6 @@
 #include <QChar>
 #include <QDir>
 #include <QHostInfo>
-#include <QSslSocket>
 #include <QString>
 #include <QStringList>
 
@@ -309,6 +308,11 @@ ConstString KEY_ROOM_DESC_ANSI_COLOR = "Room desc ansi color";
 ConstString KEY_ROOM_MATCHING_TOLERANCE = "room matching tolerance";
 ConstString KEY_ROOM_NAME_ANSI_COLOR = "Room name ansi color";
 ConstString KEY_ROWS = "Rows";
+ConstString KEY_WEBSOCKET_FALLBACK = "WebSocket fallback";
+// This replaces "TLS encryption", which had no effect for a while and used to allow falling back
+// to plain text automatically, so its old value is ignored on purpose.
+ConstString KEY_REQUIRE_ENCRYPTION = "Require encryption";
+ConstString KEY_REQUIRE_VERIFIED = "Require verified server";
 ConstString KEY_RUN_FIRST_TIME = "Run first time";
 ConstString KEY_SERVER_NAME = "Server name";
 ConstString KEY_SHOW_HIDDEN_EXIT_FLAGS = "Show hidden exit flags";
@@ -317,7 +321,6 @@ ConstString KEY_SHOW_UNSAVED_CHANGES = "Show unsaved changes";
 ConstString KEY_SHOW_MISSING_MAP_ID = "Show missing map id";
 ConstString KEY_TAB_COMPLETION_DICTIONARY_SIZE = "Tab completion dictionary size";
 ConstString KEY_THEME = "Theme";
-ConstString KEY_TLS_ENCRYPTION = "TLS encryption";
 ConstString KEY_USE_INTERNAL_EDITOR = "Use internal editor";
 ConstString KEY_USE_TRILINEAR_FILTERING = "Use trilinear filtering";
 ConstString KEY_WEATHER_ATMOSPHERE_INTENSITY = "weather.atmosphereIntensity";
@@ -752,12 +755,12 @@ void Configuration::ConnectionSettings::read(const QSettings &conf)
     localPort = sanitizeUint16(conf.value(KEY_PROXY_LOCAL_PORT, DEFAULT_PORT).toInt(),
                                static_cast<uint16_t>(DEFAULT_PORT));
 #ifndef Q_OS_WASM
-    // REVISIT: This should be true if WebSocket mode is enabled?
-    tlsEncryption = QSslSocket::supportsSsl() ? conf.value(KEY_TLS_ENCRYPTION, true).toBool()
-                                              : false;
+    tlsEncryption = conf.value(KEY_REQUIRE_ENCRYPTION, true).toBool();
 #else
     tlsEncryption = true;
 #endif
+    requireVerified = conf.value(KEY_REQUIRE_VERIFIED, true).toBool();
+    webSocketUrl = conf.value(KEY_WEBSOCKET_FALLBACK, "").toString();
     proxyConnectionStatus = conf.value(KEY_PROXY_CONNECTION_STATUS, false).toBool();
     proxyListensOnAnyInterface = conf.value(KEY_PROXY_LISTENS_ON_ANY_INTERFACE, false).toBool();
 }
@@ -1075,7 +1078,9 @@ void Configuration::ConnectionSettings::write(QSettings &conf) const
     conf.setValue(KEY_SERVER_NAME, remoteServerName);
     conf.setValue(KEY_MUME_REMOTE_PORT, static_cast<int>(remotePort));
     conf.setValue(KEY_PROXY_LOCAL_PORT, static_cast<int>(localPort));
-    conf.setValue(KEY_TLS_ENCRYPTION, tlsEncryption);
+    conf.setValue(KEY_REQUIRE_ENCRYPTION, tlsEncryption);
+    conf.setValue(KEY_REQUIRE_VERIFIED, requireVerified);
+    conf.setValue(KEY_WEBSOCKET_FALLBACK, webSocketUrl);
     conf.setValue(KEY_PROXY_CONNECTION_STATUS, proxyConnectionStatus);
     conf.setValue(KEY_PROXY_LISTENS_ON_ANY_INTERFACE, proxyListensOnAnyInterface);
 }

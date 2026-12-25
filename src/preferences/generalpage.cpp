@@ -9,7 +9,6 @@
 #include "../configuration/configuration.h"
 #include "ui_generalpage.h"
 
-#include <QSslSocket>
 #include <QString>
 #include <QtWidgets>
 
@@ -30,28 +29,6 @@ GeneralPage::GeneralPage(QWidget *parent)
             QOverload<int>::of(&QSpinBox::valueChanged),
             this,
             &GeneralPage::slot_remotePortValueChanged);
-    connect(ui->localPort,
-            QOverload<int>::of(&QSpinBox::valueChanged),
-            this,
-            &GeneralPage::slot_localPortValueChanged);
-    connect(ui->encryptionCheckBox, &QCheckBox::clicked, this, [](const bool checked) {
-        setConfig().connection.tlsEncryption = checked;
-    });
-    connect(ui->proxyListensOnAnyInterfaceCheckBox, &QCheckBox::toggled, this, [this]() {
-        setConfig().connection.proxyListensOnAnyInterface = ui->proxyListensOnAnyInterfaceCheckBox
-                                                                ->isChecked();
-    });
-    ui->charsetComboBox->setItemData(0, static_cast<int>(CharacterEncodingEnum::UTF8));
-    ui->charsetComboBox->setItemData(1, static_cast<int>(CharacterEncodingEnum::LATIN1));
-    ui->charsetComboBox->setItemData(2, static_cast<int>(CharacterEncodingEnum::ASCII));
-
-    connect(ui->charsetComboBox,
-            QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this,
-            [this](const int index) {
-                const auto val = ui->charsetComboBox->itemData(index).toInt();
-                setConfig().general.characterEncoding = static_cast<CharacterEncodingEnum>(val);
-            });
     connect(ui->themeComboBox,
             QOverload<int>::of(&QComboBox::currentIndexChanged),
             this,
@@ -100,10 +77,6 @@ GeneralPage::GeneralPage(QWidget *parent)
             &QCheckBox::toggled,
             this,
             &GeneralPage::slot_displayXPStatusStateChanged);
-
-    connect(ui->proxyConnectionStatusCheckBox, &QCheckBox::toggled, this, [this]() {
-        setConfig().connection.proxyConnectionStatus = ui->proxyConnectionStatusCheckBox->isChecked();
-    });
 
     connect(ui->configurationResetButton, &QAbstractButton::clicked, this, [this]() {
         auto *box = new QMessageBox(QMessageBox::Question,
@@ -268,10 +241,6 @@ GeneralPage::GeneralPage(QWidget *parent)
 
     if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
         ui->remotePort->setDisabled(true);
-        ui->localPort->setDisabled(true);
-        ui->charsetComboBox->setDisabled(true);
-        ui->proxyListensOnAnyInterfaceCheckBox->setDisabled(true);
-        ui->proxyConnectionStatusCheckBox->setDisabled(true);
         ui->resourceLineEdit->setDisabled(true);
         ui->resourcePushButton->setDisabled(true);
     }
@@ -293,24 +262,6 @@ void GeneralPage::slot_loadConfig()
 
     ui->remoteName->setText(connection.remoteServerName);
     ui->remotePort->setValue(connection.remotePort);
-    ui->localPort->setValue(connection.localPort);
-#ifdef Q_OS_WASM
-    ui->encryptionCheckBox->setDisabled(true);
-    ui->encryptionCheckBox->setChecked(true);
-#else
-    if (!QSslSocket::supportsSsl() && NO_WEBSOCKET) {
-        ui->encryptionCheckBox->setEnabled(false);
-        ui->encryptionCheckBox->setChecked(false);
-    } else {
-        ui->encryptionCheckBox->setChecked(connection.tlsEncryption);
-    }
-#endif
-    ui->proxyListensOnAnyInterfaceCheckBox->setChecked(connection.proxyListensOnAnyInterface);
-    const int charsetIndex = ui->charsetComboBox->findData(
-        static_cast<int>(general.characterEncoding));
-    if (charsetIndex >= 0) {
-        ui->charsetComboBox->setCurrentIndex(charsetIndex);
-    }
     ui->themeComboBox->setCurrentIndex(static_cast<int>(general.getTheme()));
 
     ui->emulatedExitsCheckBox->setChecked(mumeNative.emulatedExits);
@@ -333,8 +284,6 @@ void GeneralPage::slot_loadConfig()
 
     ui->displayXPStatusCheckBox->setChecked(config.adventurePanel.getDisplayXPStatus());
     ui->uiFontScaleSpinBox->setValue(general.uiFontScale);
-
-    ui->proxyConnectionStatusCheckBox->setChecked(connection.proxyConnectionStatus);
 
     ui->resourceLineEdit->setText(config.canvas.resourcesDirectory);
 
@@ -366,17 +315,27 @@ void GeneralPage::slot_selectWorldFileButtonClicked(bool /*unused*/)
 
 void GeneralPage::slot_remoteNameTextChanged(const QString & /*unused*/)
 {
-    setConfig().connection.remoteServerName = ui->remoteName->text();
+    setServer(ui->remoteName->text(), getConfig().connection.remotePort);
+}
+
+void GeneralPage::setServer(const QString &host, const uint16_t port)
+{
+    auto &connection = setConfig().connection;
+    if (connection.remoteServerName == host && connection.remotePort == port) {
+        // The page is only being loaded.
+        return;
+    }
+    connection.remoteServerName = host;
+    connection.remotePort = port;
+    // It belongs to the previous server.
+    connection.webSocketUrl.clear();
+    emit sig_serverChanged();
 }
 
 void GeneralPage::slot_remotePortValueChanged(int /*unused*/)
 {
-    setConfig().connection.remotePort = static_cast<uint16_t>(ui->remotePort->value());
-}
-
-void GeneralPage::slot_localPortValueChanged(int /*unused*/)
-{
-    setConfig().connection.localPort = static_cast<uint16_t>(ui->localPort->value());
+    setServer(getConfig().connection.remoteServerName,
+              static_cast<uint16_t>(ui->remotePort->value()));
 }
 
 void GeneralPage::slot_emulatedExitsStateChanged(bool /*unused*/)

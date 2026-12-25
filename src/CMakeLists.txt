@@ -594,6 +594,8 @@ set(mmapper_SRCS
     preferences/grouppage.h
     preferences/ManagePasswordDialog.cpp
     preferences/ManagePasswordDialog.h
+    preferences/connectionpage.cpp
+    preferences/connectionpage.h
     preferences/mumeprotocolpage.cpp
     preferences/mumeprotocolpage.h
     preferences/parserpage.cpp
@@ -633,6 +635,8 @@ set(mmapper_SRCS
     proxy/ProxyHost.h
     proxy/proxy.cpp
     proxy/proxy.h
+    proxy/ServerAddress.cpp
+    proxy/ServerAddress.h
     proxy/telnetfilter.cpp
     proxy/telnetfilter.h
     roompanel/RoomManager.cpp
@@ -750,6 +754,7 @@ set(mmapper_UIS
     preferences/generalpage.ui
     preferences/graphicspage.ui
     preferences/grouppage.ui
+    preferences/connectionpage.ui
     preferences/mumeprotocolpage.ui
     preferences/ManagePasswordDialog.ui
     preferences/parserpage.ui
@@ -896,6 +901,8 @@ set(mm_shared_SRCS
     proxy/GmcpUtils.h
     proxy/NewEnviron.cpp
     proxy/NewEnviron.h
+    proxy/ServerAddress.cpp
+    proxy/ServerAddress.h
     proxy/telnetfilter.cpp
     proxy/telnetfilter.h
     roompanel/RoomMob.cpp

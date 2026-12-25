@@ -18,6 +18,18 @@ void ProxyMudConnectionApi::connectToMud()
 }
 
 // This only affects the outbound/toMud socket.
+void ProxyMudConnectionApi::connectToMudUnverified()
+{
+    m_proxy.connectToMudUnverified();
+}
+
+// This only affects the outbound/toMud socket.
+void ProxyMudConnectionApi::connectToMudUnencrypted()
+{
+    m_proxy.connectToMudUnencrypted();
+}
+
+// This only affects the outbound/toMud socket.
 void ProxyMudConnectionApi::disconnectFromMud()
 {
     m_proxy.disconnectFromMud();

@@ -31,12 +31,12 @@ public:
 
 signals:
     void sig_reloadConfig();
+    void sig_serverChanged();
 
 public slots:
     void slot_loadConfig();
     void slot_remoteNameTextChanged(const QString &);
     void slot_remotePortValueChanged(int);
-    void slot_localPortValueChanged(int);
 
     void slot_emulatedExitsStateChanged(bool);
     void slot_showHiddenExitFlagsStateChanged(bool);
@@ -53,4 +53,5 @@ public slots:
 
 private:
     void updateAutoLoginEnabled();
+    void setServer(const QString &host, uint16_t port);
 };

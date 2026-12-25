@@ -27,6 +27,7 @@
 #include "../roompanel/RoomManager.h"
 #include "AbstractSocket.h"
 #include "MudTelnet.h"
+#include "ServerAddress.h"
 #include "UserTelnet.h"
 #include "connectionlistener.h"
 #include "mumesocket.h"
@@ -36,6 +37,7 @@
 #include <memory>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 #include <QByteArray>
 #include <QMessageLogContext>
@@ -54,6 +56,12 @@ const volatile bool g_prefixMessagesToUser = true;
 const volatile bool g_showVersionInWelcomeMessage = IS_DEBUG_BUILD;
 //
 constexpr const auto whiteOnCyan = getRawAnsi(AnsiColor16Enum::white, AnsiColor16Enum::cyan);
+
+constexpr const std::string_view REQUIRE_VERIFIED_HINT
+    = "To allow this at your own risk, disable \"Require verified server\" under Advanced Connection in MMapper's preferences.";
+
+constexpr const std::string_view REQUIRE_ENCRYPTION_HINT
+    = "To allow this at your own risk, disable \"Require encryption\" under Advanced Connection in MMapper's preferences.";
 
 NODISCARD ProxyHost &getProxyHost(ConnectionListener &listener)
 {
@@ -335,6 +343,13 @@ void Proxy::allocMudSocket()
             getProxy().sendStatusToUser(msg.toUtf8().toStdString());
         }
 
+        void virt_onCertificateRejected(const RejectedCertificate &cert) final
+        {
+            getMudParser().onReset();
+            getGroupManager().onReset();
+            getProxy().onCertificateRejected(cert);
+        }
+
         void virt_onDisconnected() final
         {
             qDebug() << "mud socket disconnected";
@@ -522,7 +537,13 @@ void Proxy::allocMudTelnet()
         {
             const auto &account = getConfig().account;
             if (account.rememberLogin && !account.accountName.isEmpty() && account.accountPassword) {
+                if (!getProxy().getMudSocket().isVerified()) {
+                    getProxy().sendStatusToUser(
+                        "Auto-login was skipped because the connection is not secure.");
+                    return;
+                }
                 // fetch asynchronously from keychain
+                getProxy().m_autoLoginAccount = account.accountName;
                 getProxy().getPasswordConfig().getPassword();
             }
         }
@@ -777,8 +798,16 @@ void Proxy::allocParser()
                      &PasswordConfig::sig_incomingPassword,
                      this,
                      [this](const QString &password) {
-                         getMudTelnet().onLoginCredentials(getConfig().account.accountName,
-                                                           password);
+                         // The connection or the account may have changed while waiting for the
+                         // keychain, in which case the password must not be sent.
+                         const auto name = std::exchange(m_autoLoginAccount, std::nullopt);
+                         const auto &account = getConfig().account;
+                         if (!name.has_value() || name != account.accountName
+                             || !account.rememberLogin || !isConnected()
+                             || !getMudSocket().isVerified()) {
+                             return;
+                         }
+                         getMudTelnet().onLoginCredentials(name.value(), password);
                      });
 }
 
@@ -850,9 +879,24 @@ void Proxy::onMudError(const QString &errorStr)
     sendNewlineToUser();
     sendErrorToUser(mmqt::toStdStringUtf8(errorStr));
 
-    if (!getConfig().connection.proxyConnectionStatus) {
-        sendNewlineToUser();
-        sendSyntaxHintToUser("You can type", "connect", "to reconnect again.");
+    // This never terminates the user's connection, because the user has to be able to respond.
+    const bool offer = getMudSocket().shouldOfferUnencrypted();
+    const bool canEncrypt = MumeFallbackSocket::supportsEncryption();
+    if (offer) {
+        offerUnencrypted();
+    } else if (!canEncrypt && getConfig().connection.tlsEncryption) {
+        sendStatusToUser(REQUIRE_ENCRYPTION_HINT);
+    }
+
+    if (offer || !getConfig().connection.proxyConnectionStatus) {
+        if (offer) {
+            if (canEncrypt) {
+                sendSyntaxHintToUser("Or type", "connect", "to try again with encryption.");
+            }
+        } else {
+            sendNewlineToUser();
+            sendSyntaxHintToUser("Type", "connect", "to try again.");
+        }
         sendPromptToUser();
         m_serverState = ServerStateEnum::Offline;
     } else if (getConfig().general.mapMode == MapModeEnum::OFFLINE) {
@@ -864,6 +908,74 @@ void Proxy::onMudError(const QString &errorStr)
         // Terminate connection
         deleteLater();
     }
+}
+
+void Proxy::offerUnencrypted()
+{
+    const auto &settings = getConfig().connection;
+    QString msg = QString("%1:%2 could not be reached with encryption. Without it, others can read"
+                          " everything you send and receive, including your password.")
+                      .arg(settings.remoteServerName)
+                      .arg(settings.remotePort);
+    if (MumeFallbackSocket::supportsEncryption()
+        && isLiveMume(settings.remoteServerName, settings.remotePort)) {
+        msg += " This is NOT normal for the live game, and someone may be blocking the encryption"
+               " on purpose.";
+    }
+    sendNewlineToUser();
+    sendWarningToUser(
+        AnsiWarningMessage{AnsiColor16Enum::WHITE, AnsiColor16Enum::red, "ENCRYPTION WARNING", msg});
+    sendSyntaxHintToUser("To take the risk, type",
+                         "connect unencrypted",
+                         "to connect anyway, without auto-login.");
+}
+
+void Proxy::onCertificateRejected(const RejectedCertificate &cert)
+{
+    // Unlike onMudError(), this never terminates the user's connection,
+    // because the user has to be able to respond.
+    m_serverState = ServerStateEnum::Offline;
+
+    const bool isLive = isLiveMume(cert.host, cert.port);
+    log(QString("Rejected the certificate of %1:%2").arg(cert.host).arg(cert.port));
+
+    const auto color = getRawAnsi(AnsiColor16Enum::WHITE, AnsiColor16Enum::red);
+    sendNewlineToUser();
+    sendWarningToUser(AnsiWarningMessage{AnsiColor16Enum::WHITE,
+                                         AnsiColor16Enum::red,
+                                         "ENCRYPTION WARNING",
+                                         QString("Can't verify the identity of %1:%2.")
+                                             .arg(cert.host)
+                                             .arg(cert.port)});
+    {
+        auto aos = getSendToUserAnsiOstream();
+        const auto writeLine = [&aos, &color](const QString &line) {
+            aos.writeWithColor(color, mmqt::toStdStringUtf8(line));
+            aos.write("\n");
+        };
+        writeLine(cert.reason);
+        writeLine(QString("Certificate expires: %1").arg(cert.expires));
+        writeLine(QString("Certificate SHA-256: %1").arg(cert.getFingerprint()));
+        aos.write("\n");
+        if (isLive) {
+            writeLine("This is NOT normal for the live game. Someone may be intercepting your");
+            writeLine("connection and could steal your password.");
+            writeLine("Check that your computer's date is correct, then try again later or ask");
+            writeLine("other players whether MUME has a known certificate problem.");
+        } else {
+            writeLine("Someone may be intercepting your connection. Only continue if you expected");
+            writeLine("this, such as for a test server.");
+        }
+    }
+    sendNewlineToUser();
+    if (!getConfig().connection.requireVerified) {
+        sendSyntaxHintToUser("To take the risk, type",
+                             "connect unverified",
+                             "to connect anyway, without auto-login.");
+    } else {
+        sendStatusToUser(REQUIRE_VERIFIED_HINT);
+    }
+    sendPromptToUser();
 }
 
 void Proxy::userTerminatedConnection()
@@ -891,7 +1003,7 @@ void Proxy::mudTerminatedConnection()
 
     if (!getConfig().connection.proxyConnectionStatus) {
         sendNewlineToUser();
-        sendSyntaxHintToUser("You can type", "connect", "to reconnect again.");
+        sendSyntaxHintToUser("Type", "connect", "to reconnect.");
         sendPromptToUser();
     } else if (getConfig().general.mapMode == MapModeEnum::OFFLINE) {
         sendNewlineToUser();
@@ -932,7 +1044,40 @@ bool Proxy::isConnected() const
     return m_serverState == ServerStateEnum::Connected;
 }
 
-void Proxy::connectToMud()
+bool Proxy::checkConnectMode(const ConnectModeEnum mode)
+{
+    const auto &settings = getConfig().connection;
+    switch (mode) {
+    case ConnectModeEnum::Secure:
+        return true;
+    case ConnectModeEnum::Unverified:
+        if (settings.requireVerified) {
+            sendErrorToUser("Your MMapper preferences require a verified server.");
+            sendStatusToUser(REQUIRE_VERIFIED_HINT);
+            return false;
+        }
+        if (!getMudSocket().canConnectUnverified()) {
+            sendErrorToUser("This server has no rejected certificate to accept.");
+            sendSyntaxHintToUser("Type", "connect", "to connect normally.");
+            return false;
+        }
+        return true;
+    case ConnectModeEnum::Unencrypted:
+        if constexpr (CURRENT_PLATFORM == PlatformEnum::Wasm) {
+            sendErrorToUser("Unencrypted connections are not supported in the browser.");
+            return false;
+        }
+        if (settings.tlsEncryption) {
+            sendErrorToUser("Your MMapper preferences require encryption.");
+            sendStatusToUser(REQUIRE_ENCRYPTION_HINT);
+            return false;
+        }
+        return true;
+    }
+    std::abort();
+}
+
+void Proxy::connectToMud(const ConnectModeEnum mode)
 {
     switch (m_serverState) {
     case ServerStateEnum::Connecting:
@@ -964,9 +1109,25 @@ void Proxy::connectToMud()
             break;
         }
 
+        if (!checkConnectMode(mode)) {
+            sendPromptToUser();
+            break;
+        }
+
         sendStatusToUser("Connecting...");
         m_serverState = ServerStateEnum::Connecting;
-        getMudSocket().connectToHost();
+        m_autoLoginAccount.reset();
+        switch (mode) {
+        case ConnectModeEnum::Secure:
+            getMudSocket().connectToHost();
+            break;
+        case ConnectModeEnum::Unverified:
+            getMudSocket().connectToHostUnverified();
+            break;
+        case ConnectModeEnum::Unencrypted:
+            getMudSocket().connectToHostUnencrypted();
+            break;
+        }
         break;
     }
     }
@@ -1058,7 +1219,7 @@ void Proxy::sendErrorToUser(const std::string_view msg)
     // but the encryption warnings were white on red,
     // so these errors should probably also white on red?
     const volatile bool useRed = true;
-    const auto color = useRed ? getRawAnsi(AnsiColor16Enum::white, AnsiColor16Enum::red)
+    const auto color = useRed ? getRawAnsi(AnsiColor16Enum::WHITE, AnsiColor16Enum::red)
                               : whiteOnCyan;
 
     auto aos = getSendToUserAnsiOstream();

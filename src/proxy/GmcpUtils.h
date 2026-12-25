@@ -14,6 +14,8 @@ namespace GmcpUtils {
 NODISCARD QString escapeGmcpStringData(const QString &);
 // One Comm.Channel.Enable per channel named in a Comm.Channel.List message.
 NODISCARD std::vector<GmcpMessage> makeCommChannelEnableMessages(const GmcpMessage &list);
+// Char.Login with the given credentials.
+NODISCARD GmcpMessage makeCharLoginMessage(const QString &name, const QString &password);
 // The channel name of a Comm.Channel.Enable or Comm.Channel.Text message.
 NODISCARD std::optional<QString> getCommChannelName(const GmcpMessage &msg);
 } // namespace GmcpUtils

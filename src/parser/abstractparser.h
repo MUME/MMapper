@@ -420,7 +420,7 @@ private:
     void doEditsCommand(StringView args);
 
     NODISCARD bool isConnected();
-    void doConnectToHost();
+    void doConnectToHost(StringView rest);
     void doDisconnectFromHost();
     void doMapCommand(StringView rest);
     void doRemoveDoorNamesCommand();

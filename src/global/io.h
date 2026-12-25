@@ -117,6 +117,9 @@ NODISCARD extern bool fsync(QFile &) CAN_THROW;
 
 NODISCARD extern IOResultEnum fsyncNoexcept(QFile &) noexcept;
 
+/// Asks the operating system if the socket is really connected to a peer.
+NODISCARD extern bool isConnected(qintptr socketDescriptor);
+
 NODISCARD extern bool tuneKeepAlive(qintptr socketDescriptor,
                                     int maxIdle = 60,
                                     int count = 4,
