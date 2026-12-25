@@ -314,7 +314,6 @@ if(MMAPPER_IS_DEBUG)
     if(NOT MSVC)
         # common options for gcc and clang
         add_compile_options(-O0)
-        add_compile_options(-Wall -Wextra -pedantic)
 
         # -g     = debugging in OS native format (also note: -g is ignored by the linker)
         # -ggdb  = use gdb debugging format (defaults to -ggdb2)
@@ -333,6 +332,21 @@ if(MMAPPER_IS_DEBUG)
     endif()
 endif()
 
+# Warnings are enabled for all build types, because some are only found with optimizations.
+# These are errors in debug builds, but they never prevent a release from being built.
+function(add_error_option name)
+    if(MMAPPER_IS_DEBUG)
+        add_compile_options(-Werror=${name})
+    else()
+        add_compile_options(-W${name})
+    endif()
+endfunction()
+
+if(NOT MSVC)
+    # common options for gcc and clang
+    add_compile_options(-Wall -Wextra -pedantic)
+endif()
+
 if(CMAKE_COMPILER_IS_GNUCXX)
     message(STATUS "Building with GCC (${CMAKE_CXX_COMPILER})")
     if(MMAPPER_IS_DEBUG)
@@ -345,51 +359,51 @@ if(CMAKE_COMPILER_IS_GNUCXX)
             add_compile_options(-fsanitize=undefined)
             add_link_options(-fsanitize=undefined)
         endif()
+    endif()
 
-        add_compile_options(-Waddress)
-        add_compile_options(-Wcast-align)
-        add_compile_options(-Wcast-qual)
-        add_compile_options(-Wconversion)
-        add_compile_options(-Wdelete-non-virtual-dtor -Wnon-virtual-dtor)
-        add_compile_options(-Wendif-labels)
-        add_compile_options(-Wenum-compare)
-        add_compile_options(-Werror=switch)
-        add_compile_options(-Wignored-qualifiers)
-        add_compile_options(-Winit-self)
-        add_compile_options(-Wmultichar)
-        add_compile_options(-Wnarrowing)
-        add_compile_options(-Wnonnull)
-        add_compile_options(-Wnormalized)
-        add_compile_options(-Wold-style-cast)
-        add_compile_options(-Wparentheses)
-        add_compile_options(-Wpointer-arith)
-        add_compile_options(-Wredundant-decls)
-        add_compile_options(-Wsequence-point)
-        add_compile_options(-Wsign-conversion)
-        add_compile_options(-Wsign-promo)
-        add_compile_options(-Wstrict-aliasing)
-        add_compile_options(-Wstrict-null-sentinel)
-        add_compile_options(-Wsuggest-override)
-        add_compile_options(-Wtype-limits)
-        add_compile_options(-Wundef)
-        add_compile_options(-Wuninitialized)
-        add_compile_options(-Wunused-result)
-        add_compile_options(-Wunused-variable)
-        add_compile_options(-Wvla)
-        add_compile_options(-Wwrite-strings)
+    add_compile_options(-Waddress)
+    add_compile_options(-Wcast-align)
+    add_compile_options(-Wcast-qual)
+    add_compile_options(-Wconversion)
+    add_compile_options(-Wdelete-non-virtual-dtor -Wnon-virtual-dtor)
+    add_compile_options(-Wendif-labels)
+    add_compile_options(-Wenum-compare)
+    add_error_option(switch)
+    add_compile_options(-Wignored-qualifiers)
+    add_compile_options(-Winit-self)
+    add_compile_options(-Wmultichar)
+    add_compile_options(-Wnarrowing)
+    add_compile_options(-Wnonnull)
+    add_compile_options(-Wnormalized)
+    add_compile_options(-Wold-style-cast)
+    add_compile_options(-Wparentheses)
+    add_compile_options(-Wpointer-arith)
+    add_compile_options(-Wredundant-decls)
+    add_compile_options(-Wsequence-point)
+    add_compile_options(-Wsign-conversion)
+    add_compile_options(-Wsign-promo)
+    add_compile_options(-Wstrict-aliasing)
+    add_compile_options(-Wstrict-null-sentinel)
+    add_compile_options(-Wsuggest-override)
+    add_compile_options(-Wtype-limits)
+    add_compile_options(-Wundef)
+    add_compile_options(-Wuninitialized)
+    add_compile_options(-Wunused-result)
+    add_compile_options(-Wunused-variable)
+    add_compile_options(-Wvla)
+    add_compile_options(-Wwrite-strings)
 
-        # always ignored
-        add_compile_options(-Wno-system-headers)
-        # add_compile_options(-Wno-unknown-pragmas)
-        # add_compile_options(-Wno-deprecated-declarations)
+    # always ignored
+    add_compile_options(-Wno-system-headers)
+    # add_compile_options(-Wno-unknown-pragmas)
+    # add_compile_options(-Wno-deprecated-declarations)
 
-        # always errors
-        add_compile_options(-Werror=double-promotion)
-        add_compile_options(-Werror=reorder)
-        add_compile_options(-Werror=return-local-addr)
-        add_compile_options(-Werror=return-type)
-        add_compile_options(-Werror=sign-compare)
-    endif(MMAPPER_IS_DEBUG)
+    # always errors in debug builds
+    add_error_option(double-promotion)
+    add_error_option(reorder)
+    add_error_option(return-local-addr)
+    add_error_option(return-type)
+    add_error_option(sign-compare)
 endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(STATUS "Building with Clang (${CMAKE_CXX_COMPILER})")
@@ -422,57 +436,70 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             add_compile_options(-fsanitize-undefined-trap-on-error)
             add_link_options(-fsanitize-undefined-trap-on-error)
         endif()
+    endif()
 
-        add_compile_options(-Weverything)
-        add_compile_options(-Wno-c++20-compat)
-        add_compile_options(-Wno-c++98-c++11-compat-binary-literal) # never useful.
-        add_compile_options(-Wno-c++98-compat) # never useful.
-        add_compile_options(-Wno-c++98-compat-pedantic) # sometimes useful.
-        add_compile_options(-Wno-covered-switch-default) # this is never an error; it's just extra info.
-        # add_compile_options(-Wno-deprecated-declarations)
-        add_compile_options(-Wno-documentation)
-        add_compile_options(-Wno-global-constructors -Wno-exit-time-destructors) # these go together.
-        add_compile_options(-Wno-padded) # this isn't usually a mistake; it's just extra info.
-        add_compile_options(-Wno-redundant-parens) # MOCs spam this.
-        # add_compile_options(-Wno-return-std-move-in-c++11)
-        add_compile_options(-Wno-unreachable-code-break) # break after [[noreturn]] function is not a mistake; omitting the break is a recipe for future disaster.
-        add_compile_options(-Wno-switch-default)
-        if(APPLE)
-            add_compile_options(-Wno-poison-system-directories)
+    add_compile_options(-Weverything)
+    add_compile_options(-Wno-c++20-compat)
+    add_compile_options(-Wno-c++98-c++11-compat-binary-literal) # never useful.
+    add_compile_options(-Wno-c++98-compat) # never useful.
+    add_compile_options(-Wno-c++98-compat-pedantic) # sometimes useful.
+    add_compile_options(-Wno-covered-switch-default) # this is never an error; it's just extra info.
+    # add_compile_options(-Wno-deprecated-declarations)
+    add_compile_options(-Wno-documentation)
+    add_compile_options(-Wno-global-constructors -Wno-exit-time-destructors) # these go together.
+    add_compile_options(-Wno-padded) # this isn't usually a mistake; it's just extra info.
+    add_compile_options(-Wno-redundant-parens) # MOCs spam this.
+    # add_compile_options(-Wno-return-std-move-in-c++11)
+    add_compile_options(-Wno-unreachable-code-break) # break after [[noreturn]] function is not a mistake; omitting the break is a recipe for future disaster.
+    add_compile_options(-Wno-switch-default)
+    if(APPLE)
+        add_compile_options(-Wno-poison-system-directories)
+    endif()
+
+    # These only exist in newer versions of clang:
+    # - lifetime-safety-suggestions asks for clang-specific annotations almost everywhere.
+    # - lifetime-safety-experimental reports false positives.
+    # - nrvo reports every return that can't construct its result in place, which is rarely a problem.
+    include(CheckCXXCompilerFlag)
+    foreach(group lifetime-safety-suggestions lifetime-safety-experimental nrvo)
+        string(MAKE_C_IDENTIFIER "HAVE_W_${group}" have_group)
+        check_cxx_compiler_flag(-W${group} ${have_group})
+        if(${have_group})
+            add_compile_options(-Wno-${group})
         endif()
+    endforeach()
 
-        add_compile_options(-Wno-extra-semi-stmt) # enabled only for src/ directory
+    add_compile_options(-Wno-extra-semi-stmt) # enabled only for src/ directory
 
-        # require explicit template parameters when deduction guides are missing
-        add_compile_options(-Werror=ctad-maybe-unsupported)
+    # require explicit template parameters when deduction guides are missing
+    add_error_option(ctad-maybe-unsupported)
 
-        # always errors
-        add_compile_options(-Werror=cast-qual) # always a mistake unless you added the qualifier yourself.
-        add_compile_options(-Werror=conversion)
-        add_compile_options(-Werror=double-promotion)
-        add_compile_options(-Werror=float-conversion)
-        add_compile_options(-Werror=float-equal) # this is usually an error.
-        add_compile_options(-Werror=implicit-fallthrough)
-        add_compile_options(-Werror=inconsistent-missing-destructor-override)
-        add_compile_options(-Werror=inconsistent-missing-override)
-        add_compile_options(-Werror=newline-eof)
-        add_compile_options(-Werror=old-style-cast)
-        add_compile_options(-Werror=pedantic)
-        add_compile_options(-Werror=return-stack-address)
-        add_compile_options(-Werror=return-type)
-        add_compile_options(-Werror=reorder)
-        add_compile_options(-Werror=shadow)
-        add_compile_options(-Werror=shadow-field-in-constructor)
-        add_compile_options(-Werror=shadow-uncaptured-local)
-        add_compile_options(-Werror=shorten-64-to-32)
-        add_compile_options(-Werror=sign-conversion) # can warn about hard-to-spot bugs.
-        add_compile_options(-Werror=switch)
-        add_compile_options(-Werror=unused-result) # required for [[nodiscard]]
-        add_compile_options(-Werror=weak-vtables) # can result in crashes for ODR violations.
+    # always errors in debug builds
+    add_error_option(cast-qual) # always a mistake unless you added the qualifier yourself.
+    add_error_option(conversion)
+    add_error_option(double-promotion)
+    add_error_option(float-conversion)
+    add_error_option(float-equal) # this is usually an error.
+    add_error_option(implicit-fallthrough)
+    add_error_option(inconsistent-missing-destructor-override)
+    add_error_option(inconsistent-missing-override)
+    add_error_option(newline-eof)
+    add_error_option(old-style-cast)
+    add_error_option(pedantic)
+    add_error_option(return-stack-address)
+    add_error_option(return-type)
+    add_error_option(reorder)
+    add_error_option(shadow)
+    add_error_option(shadow-field-in-constructor)
+    add_error_option(shadow-uncaptured-local)
+    add_error_option(shorten-64-to-32)
+    add_error_option(sign-conversion) # can warn about hard-to-spot bugs.
+    add_error_option(switch)
+    add_error_option(unused-result) # required for [[nodiscard]]
+    add_error_option(weak-vtables) # can result in crashes for ODR violations.
 
-        # remove noise (most of these cannot be fixed)
-        add_compile_options(-Wno-unsafe-buffer-usage)
-    endif(MMAPPER_IS_DEBUG)
+    # remove noise (most of these cannot be fixed)
+    add_compile_options(-Wno-unsafe-buffer-usage)
 endif()
 if(MSVC)
     add_definitions(-DNOMINMAX)
