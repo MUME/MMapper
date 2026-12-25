@@ -140,7 +140,7 @@ void TestMainWindow::mapScrollerScrollMath()
     // sig_continuousScrollStep() periodically until stopped.
     QSignalSpy stepSpy(&scroller, &MapScroller::sig_continuousScrollStep);
     scroller.slot_continuousScroll(1, 0);
-    QTRY_VERIFY_WITH_TIMEOUT(!stepSpy.isEmpty(), 2000);
+    QVERIFY(QTest::qWaitFor([&]() { return !stepSpy.isEmpty(); }, 2000));
     QCOMPARE(stepSpy.constLast().at(0).toInt(), 1);
     QCOMPARE(stepSpy.constLast().at(1).toInt(), 0);
 

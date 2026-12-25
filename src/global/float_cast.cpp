@@ -3,6 +3,8 @@
 
 #include "float_cast.h"
 
+#include "tests.h"
+
 void test::test_float_cast()
 {
     std::ignore = static_cast<uint64_t>(0x1.FFFFFFFFFFFFFp+63);
@@ -14,28 +16,28 @@ void test::test_float_cast()
         std::ignore = checked_cast_float_to_int_roundtrip<int>(1.5);
         throw std::runtime_error("oops");
     } catch (const CastErrorException &ex) {
-        assert(ex.err == CastErrorEnum::RoundTripFailure);
+        TEST_ASSERT(ex.err == CastErrorEnum::RoundTripFailure);
     }
 
     try {
         std::ignore = checked_cast_float_to_int<uint64_t>(0x1p64);
         throw std::runtime_error("oops");
     } catch (const CastErrorException &ex) {
-        assert(ex.err == CastErrorEnum::TooBig);
+        TEST_ASSERT(ex.err == CastErrorEnum::TooBig);
     }
 
     try {
         std::ignore = checked_cast_int_to_float_roundtrip<double>(~0ull);
         throw std::runtime_error("oops");
     } catch (const CastErrorException &ex) {
-        assert(ex.err == CastErrorEnum::TooBig);
+        TEST_ASSERT(ex.err == CastErrorEnum::TooBig);
     }
 
     try {
         std::ignore = checked_cast_int_to_float_roundtrip<double>(0x7FFF'FFFF'FFFF'FFFFull);
         throw std::runtime_error("oops");
     } catch (const CastErrorException &ex) {
-        assert(ex.err == CastErrorEnum::RoundTripFailure);
+        TEST_ASSERT(ex.err == CastErrorEnum::RoundTripFailure);
     }
 
     {
