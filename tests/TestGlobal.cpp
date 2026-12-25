@@ -24,9 +24,11 @@
 #include "../src/global/float_cast.h"
 #include "../src/global/int_cast.h"
 #include "../src/global/string_view_utils.h"
+#include "../src/global/tests.h"
 #include "../src/global/unquote.h"
 #include "../src/global/utils.h"
 
+#include <memory>
 #include <tuple>
 
 #include <QDebug>
@@ -237,7 +239,7 @@ void TestGlobal::hideQDebugTest()
     };
     static auto localMessageHandler =
         [](const QtMsgType type, const QMessageLogContext &, const QString &msg) {
-            assert(expectMsg == msg);
+            TEST_ASSERT(expectMsg == msg);
             switch (type) {
             case QtDebugMsg:
                 tmp += "D";
@@ -355,13 +357,12 @@ void sig2_test_disconnects()
     std::vector<int> order;
 
     Signal2<> sig;
-    std::optional<Signal2Lifetime> opt_lifetime;
-    opt_lifetime.emplace();
+    auto lifetime = std::make_unique<Signal2Lifetime>();
 
     size_t calls = 0;
 
     QCOMPARE(sig.getNumConnected(), 0);
-    sig.connect(opt_lifetime.value(), [&calls, &order]() {
+    sig.connect(deref(lifetime), [&calls, &order]() {
         ++calls;
         order.push_back(1);
     });
@@ -372,11 +373,11 @@ void sig2_test_disconnects()
     QCOMPARE(calls, 1);
     QCOMPARE(sig.getNumConnected(), 1); // the object doesn't know that #1 will on the next call.
 
-    opt_lifetime.reset();
+    lifetime.reset();
     sig();
     QCOMPARE(calls, 1);
     QCOMPARE(sig.getNumConnected(), 0); // now it knows
-    opt_lifetime.emplace();
+    lifetime = std::make_unique<Signal2Lifetime>();
     QCOMPARE(sig.getNumConnected(), 0); // creating a new lifetime doesn't reconnect.
 
     sig();
@@ -384,7 +385,7 @@ void sig2_test_disconnects()
     QCOMPARE(sig.getNumConnected(), 0);
 
     size_t calls2 = 0;
-    sig.connect(opt_lifetime.value(), [&calls2, &order]() {
+    sig.connect(deref(lifetime), [&calls2, &order]() {
         ++calls2;
         order.push_back(2);
     });
@@ -397,7 +398,7 @@ void sig2_test_disconnects()
     QCOMPARE(sig.getNumConnected(), 1);
 
     size_t calls3 = 0;
-    sig.connect(opt_lifetime.value(), [&calls3, &order]() {
+    sig.connect(deref(lifetime), [&calls3, &order]() {
         ++calls3;
         order.push_back(3);
     });
@@ -418,7 +419,7 @@ void sig2_test_disconnects()
     QCOMPARE(calls3, 2);
     QCOMPARE(sig.getNumConnected(), 2);
 
-    opt_lifetime.reset();
+    lifetime.reset();
     sig();
     QCOMPARE(calls, 1);
     QCOMPARE(calls2, 3);

@@ -790,7 +790,8 @@ void TestComms::testChannelColors()
     deref(menu).actions().at(1)->trigger(); // "Use Preset Color"
     QCOMPARE(getChannelColor("tells"), QString{"[32m"});
     // The table is rebuilt from a queued call, which one processEvents() may not reach.
-    QTRY_COMPARE(deref(page.getColorButton(tells)).text(), QString{"Preset"});
+    QVERIFY(QTest::qWaitFor(
+        [&]() { return deref(page.getColorButton(tells)).text() == QString{"Preset"}; }));
 
     settings.setCustomChannelColor("tells", "[1;31m");
     settings.setChannelColors(ChannelColorsEnum::WOW);
@@ -940,11 +941,13 @@ void TestComms::testPreferencesFollowHeardTalkers()
     QVERIFY(!deref(page.getFromButton(row)).isEnabled());
 
     settings.setTalkerTypeHeard("test-heard", "npc");
-    QTRY_VERIFY(deref(page.getFromButton(row)).isEnabled());
+    QVERIFY(QTest::qWaitFor([&]() { return deref(page.getFromButton(row)).isEnabled(); }));
 
     settings.rememberChannels({{"test-heard-later", "tell", "Tells"}});
-    QTRY_COMPARE(page.getChannelTable().rowCount(),
-                 static_cast<int>(settings.getKnownChannels().size()));
+    QVERIFY(QTest::qWaitFor([&]() {
+        return page.getChannelTable().rowCount()
+               == static_cast<int>(settings.getKnownChannels().size());
+    }));
 }
 
 void TestComms::testPreferencesRefreshWaits()
@@ -968,7 +971,7 @@ void TestComms::testPreferencesRefreshWaits()
     QCOMPARE(table.rowCount(), rows);
     QVERIFY(!menu.isNull() && menu->isVisible());
     menu->hide();
-    QTRY_COMPARE(table.rowCount(), rows + 1);
+    QVERIFY(QTest::qWaitFor([&]() { return table.rowCount() == rows + 1; }));
 
     // so does a name being typed
     table.editItem(table.item(0, CommunicationsPanelPage::Channel));
@@ -979,7 +982,7 @@ void TestComms::testPreferencesRefreshWaits()
     QCOMPARE(table.rowCount(), rows + 1);
     QVERIFY(!editor.isNull());
     QTest::keyClick(editor.data(), Qt::Key_Escape);
-    QTRY_COMPARE(table.rowCount(), rows + 2);
+    QVERIFY(QTest::qWaitFor([&]() { return table.rowCount() == rows + 2; }));
 }
 
 void TestComms::testLearnedChannels()

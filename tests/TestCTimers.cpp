@@ -320,7 +320,7 @@ void TestCTimers::timerModelTickUpdatesAllRoles()
     const QVariant before = model.data(idx, TimerModel::TimeRole);
 
     // The refresh timer fires every 50ms; wait for at least one tick.
-    QTRY_VERIFY_WITH_TIMEOUT(!spy.isEmpty(), 2000);
+    QVERIFY(QTest::qWaitFor([&]() { return !spy.isEmpty(); }, 2000));
 
     const QList<QVariant> lastSignal = spy.constLast();
     const auto roles = lastSignal.at(2).value<QList<int>>();
@@ -331,7 +331,8 @@ void TestCTimers::timerModelTickUpdatesAllRoles()
     // formatMs() only has second granularity, so give it long enough for
     // the displayed elapsed time to actually roll over and confirm the
     // underlying data really is live, not just the signal shape.
-    QTRY_VERIFY_WITH_TIMEOUT(model.data(idx, TimerModel::TimeRole) != before, 2000);
+    QVERIFY(
+        QTest::qWaitFor([&]() { return model.data(idx, TimerModel::TimeRole) != before; }, 2000));
 }
 
 QTEST_MAIN(TestCTimers)
