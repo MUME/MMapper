@@ -2,15 +2,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025 The MMapper Authors
 
+#include "immer.h"
 #include "macros.h"
 
 #include <cassert>
 #include <cstddef>
 #include <vector>
-
-#include <immer/algorithm.hpp>
-#include <immer/vector.hpp>
-#include <immer/vector_transient.hpp>
 
 template<typename T, typename Index_>
 struct NODISCARD ImmIndexedVector final
