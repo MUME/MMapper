@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2025 The MMapper Authors
 
+#include "immer.h"
 #include "macros.h"
 
 #include <unordered_map>
-
-#include <immer/algorithm.hpp>
-#include <immer/map.hpp>
 
 template<typename K, typename V>
 struct NODISCARD ImmUnorderedMap final

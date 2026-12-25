@@ -3,16 +3,13 @@
 // Copyright (C) 2025 The MMapper Authors
 
 #include "RuleOf5.h"
+#include "immer.h"
 #include "macros.h"
 
 #include <algorithm>
 #include <optional>
 #include <set>
 #include <stdexcept>
-
-#include <immer/algorithm.hpp>
-#include <immer/flex_vector.hpp>
-#include <immer/flex_vector_transient.hpp>
 
 template<typename T>
 struct NODISCARD ImmOrderedSet final

@@ -239,6 +239,7 @@ set(mmapper_SRCS
     global/float_cast.cpp
     global/float_cast.h
     global/hash.h
+    global/immer.h
     global/int_cast.cpp
     global/int_cast.h
     global/io.cpp
