@@ -7,20 +7,18 @@ include_directories(
 include_directories(SYSTEM ${GLM_INCLUDE_DIR})
 include_directories(SYSTEM ${IMMER_INCLUDE_DIR})
 
-if(MMAPPER_IS_DEBUG)
-    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        add_compile_options(
-            -Wno-extra-semi-stmt
-            -Wno-missing-noreturn
-            -Wno-unreachable-code-return
-            -Wno-unused-const-variable
-            -Wno-unused-function
-            -Wno-unused-parameter
-            -Wno-unused-template
-            -Wno-unused-variable
-            -Werror=unused-result
-        )
-    endif()
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    add_compile_options(
+        -Wno-extra-semi-stmt
+        -Wno-missing-noreturn
+        -Wno-unreachable-code-return
+        -Wno-unused-const-variable
+        -Wno-unused-function
+        -Wno-unused-parameter
+        -Wno-unused-template
+        -Wno-unused-variable
+    )
+    add_error_option(unused-result)
 endif()
 
 # Glyph atlas
