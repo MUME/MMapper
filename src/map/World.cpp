@@ -2096,10 +2096,8 @@ void World::printStats(ProgressCounter &pc, AnsiOstream &os) const
     m_serverIds.printStats(pc, os);
 
     {
-        static constexpr auto green = getRawAnsi(AnsiColor16Enum::green);
-
         static auto C = []<std::integral T>(const T x) -> ColoredValue<T> {
-            return ColoredValue<T>{green, x};
+            return ColoredValue<T>{getRawAnsi(AnsiColor16Enum::green), x};
         };
 
         struct NODISCARD Stats final
