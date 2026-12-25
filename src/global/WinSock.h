@@ -9,7 +9,7 @@ class NODISCARD WinSock final
 {
 public:
     WinSock();
-    virtual ~WinSock();
+    ~WinSock();
 
     NODISCARD static bool tuneKeepAlive(unsigned int socket,
                                         unsigned long maxIdleMillis,

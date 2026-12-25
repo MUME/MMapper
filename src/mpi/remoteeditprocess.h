@@ -47,8 +47,8 @@ public:
     void terminateSynchronously();
 
 private:
-    virtual void virt_onError(QProcess::ProcessError);
-    virtual void virt_onFinished(int, QProcess::ExitStatus);
+    void onError(QProcess::ProcessError);
+    void onFinished(int, QProcess::ExitStatus);
 
 private:
     NODISCARD static QStringList splitCommandLine(const QString &cmdLine);
@@ -58,9 +58,9 @@ signals:
     void sig_save(const QString &);
 
 protected slots:
-    void slot_onError(QProcess::ProcessError err) { virt_onError(err); }
+    void slot_onError(QProcess::ProcessError err) { onError(err); }
     void slot_onFinished(int exitCode, QProcess::ExitStatus status)
     {
-        virt_onFinished(exitCode, status);
+        onFinished(exitCode, status);
     }
 };
