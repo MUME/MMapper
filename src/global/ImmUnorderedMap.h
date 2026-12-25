@@ -6,17 +6,8 @@
 
 #include <unordered_map>
 
-// immer over-allocates its nodes to store more values than their declared one-element buffers,
-// which gcc's optimizer misreports as an overflow, even though immer is a system include.
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wstringop-overflow"
-#endif
 #include <immer/algorithm.hpp>
 #include <immer/map.hpp>
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 
 template<typename K, typename V>
 struct NODISCARD ImmUnorderedMap final
