@@ -69,7 +69,7 @@ public:
 
 private:
     NODISCARD size_t virt_fread(unsigned char *buf, size_t bytes) final;
-    NODISCARD size_t virt_fwrite(const unsigned char *buf, size_t bytes) final;
+    NORETURN size_t virt_fwrite(const unsigned char *buf, size_t bytes) final;
     NODISCARD int virt_ferror() final;
     NODISCARD int virt_feof() final;
     NODISCARD int virt_fflush() final;
@@ -87,7 +87,7 @@ public:
     NODISCARD QByteArray get() && { return std::move(m_ba).buffer(); }
 
 private:
-    NODISCARD size_t virt_fread(unsigned char *buf, size_t bytes) final;
+    NORETURN size_t virt_fread(unsigned char *buf, size_t bytes) final;
     NODISCARD size_t virt_fwrite(const unsigned char *buf, size_t bytes) final;
     NODISCARD int virt_ferror() final;
     NODISCARD int virt_feof() final;

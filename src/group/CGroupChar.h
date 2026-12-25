@@ -93,7 +93,7 @@ private:
 public:
     CGroupChar() = delete;
     explicit CGroupChar(Badge<CGroupChar>);
-    virtual ~CGroupChar();
+    ~CGroupChar();
     DELETE_CTORS(CGroupChar);
     DELETE_COPY_ASSIGN_OP(CGroupChar);
 

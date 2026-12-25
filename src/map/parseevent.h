@@ -76,7 +76,7 @@ public:
     friend QDebug operator<<(QDebug os, const ParseEvent &ev) { return os << ev.toQString(); }
 
 public:
-    virtual ~ParseEvent();
+    ~ParseEvent();
 
 public:
     NODISCARD ServerRoomId getServerId() const { return m_serverId; }

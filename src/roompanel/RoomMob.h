@@ -81,7 +81,7 @@ class NODISCARD RoomMob final : public RoomMobData, public std::enable_shared_fr
 public:
     RoomMob() = delete;
     explicit RoomMob(Badge<RoomMob>);
-    virtual ~RoomMob();
+    ~RoomMob();
     DELETE_CTORS_AND_ASSIGN_OPS(RoomMob);
 
 public:
