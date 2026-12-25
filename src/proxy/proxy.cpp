@@ -628,7 +628,7 @@ void Proxy::allocParser()
                 return;
             }
 
-            const bool endsInNewline = s.back() == char_consts::C_NEWLINE;
+            MAYBE_UNUSED const bool endsInNewline = s.back() == char_consts::C_NEWLINE;
             assert(goAhead == (isPrompt || isTwiddler));
             assert(goAhead == !endsInNewline);
 

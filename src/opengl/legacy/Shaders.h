@@ -137,7 +137,8 @@ public:
     ~FontShader() final;
 
 private:
-    void virt_setUniforms(const glm::mat4 &mvp, const GLRenderState::Uniforms &uniforms) final
+    void virt_setUniforms(const glm::mat4 &mvp,
+                          MAYBE_UNUSED const GLRenderState::Uniforms &uniforms) final
     {
         assert(uniforms.textures[0] != INVALID_MM_TEXTURE_ID);
         auto functions = Base::m_functions.lock();

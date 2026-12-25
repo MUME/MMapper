@@ -281,7 +281,8 @@ void MumeClock::parseWeather(const MumeTimeEnum time, int64_t secsSinceEpoch)
     const int dawn = dawnDusk.dawnHour;
     const int dusk = dawnDusk.duskHour;
 
-    const char *reason;
+    // non-descriptive catch all reason
+    const char *reason = "weather";
     switch (time) {
     case MumeTimeEnum::DAWN:
         moment.hour = dawn;
@@ -300,8 +301,6 @@ void MumeClock::parseWeather(const MumeTimeEnum time, int64_t secsSinceEpoch)
         reason = "night";
         break;
     case MumeTimeEnum::UNKNOWN:
-        // non-descriptive catch all reason
-        reason = "weather";
         break;
     }
 
