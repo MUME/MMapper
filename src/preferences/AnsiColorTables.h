@@ -23,12 +23,12 @@ namespace AnsiColorTables {
 struct NODISCARD Entry final
 {
     AnsiColor16 color;
-    QString description; // e.g. "none", "red", "RED"
+    QString description; // e.g. "default", "red", "bright red"
 };
 
 NODISCARD const std::vector<Entry> &colorTable();
 
-// e.g. "none", "RED", "color 208 (#ff8700)" (256-color) or "#40e0d0" (24-bit)
+// e.g. "default", "bright red", "color 208 (#ff8700)" (256-color) or "#40e0d0" (24-bit)
 NODISCARD QString getColorName(const AnsiColorVariant &color);
 
 // Mirrors AnsiCombo::AnsiColor (see ansicombo.h): the decoded fg/bg/style

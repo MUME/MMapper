@@ -29,7 +29,7 @@ auto coloredString(const std::string_view msg)
 namespace async_tasks {
 static inline constexpr auto verbose_debugging = IS_DEBUG_BUILD;
 
-std::string get_type_name(const AsyncTaskTypeEnum type)
+NODISCARD static std::string get_type_name(const AsyncTaskTypeEnum type)
 {
     switch (type) {
         using enum AsyncTaskTypeEnum;
@@ -335,7 +335,6 @@ public:
         auto &pc = getProgressCounter();
         const auto status = pc.getStatus();
         const auto allowCancel = pc.allowCancel() == AllowCancelEnum::Allow;
-        const auto isCanceled = pc.hasRequestedCancel();
 
         formatShortDesc(aos);
         aos << " with progress [";
@@ -591,7 +590,7 @@ public:
             aos << "...\n";
             task.requestCancel();
         }
-        if (false) {
+        if ((false)) {
             task.reportStatus(aos);
         }
         return task.getProgressCounter().hasRequestedCancel();

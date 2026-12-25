@@ -66,6 +66,8 @@ else()
             CMAKE_CACHE_ARGS ${QTKEYCHAIN_CACHE_ARGS}
 
             UPDATE_COMMAND ""
+            LOG_DOWNLOAD ON
+            LOG_OUTPUT_ON_FAILURE ON
             BUILD_ALWAYS 0
 
             BUILD_BYPRODUCTS "${QTKEYCHAIN_SHARED_LIBRARY}"

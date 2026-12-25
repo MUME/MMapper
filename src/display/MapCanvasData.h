@@ -373,7 +373,9 @@ public:
 public:
     void beginPinch(const float initialDistance)
     {
-        m_pinchState.emplace(PinchState{initialDistance});
+        PinchState pinch;
+        pinch.initialDistance = initialDistance;
+        m_pinchState.emplace(pinch);
     }
     void updatePinch(const float lastFactor)
     {

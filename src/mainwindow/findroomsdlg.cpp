@@ -298,7 +298,8 @@ void FindRoomsDlg::findRooms(SearchResult &result,
     result.rows.reserve(foundSet.size());
     for (const RoomId id : foundSet) {
         const auto room = map.getRoomHandle(id);
-        FoundRoom row{id, room.getIdExternal(), room.getName().toQString(), std::nullopt, 0.0, {}};
+        FoundRoom
+            row{id, room.getIdExternal(), room.getName().toQString(), std::nullopt, 0.0, false, {}};
         if (const auto it = reach.find(id); it != reach.end()) {
             row.steps = it->second.steps;
             row.cost = it->second.cost;

@@ -4,6 +4,7 @@ if(WITH_IMAGES_UPPER STREQUAL "OFF" OR WITH_IMAGES_UPPER STREQUAL "FALSE")
     message(STATUS "Image resources disabled.")
 else()
     set(IMAGES_DOWNLOAD_DIR "${CMAKE_BINARY_DIR}/images")
+    set(IMAGES_ASSETS_STAMP "${IMAGES_DOWNLOAD_DIR}/CMakeLists.txt.assets_stamp")
     set(IMAGES_TARGET_DEPENDENCY "")
 
     file(MAKE_DIRECTORY "${IMAGES_DOWNLOAD_DIR}")
@@ -42,12 +43,15 @@ else()
             BUILD_COMMAND ""
             INSTALL_COMMAND ""
             UPDATE_COMMAND ""
+            LOG_DOWNLOAD ON
+            LOG_OUTPUT_ON_FAILURE ON
         )
+        include(${CMAKE_SOURCE_DIR}/cmake/ExpireStaleDownload.cmake)
+        expire_stale_download(images_repo "${IMAGES_TAG}" "${IMAGES_ASSETS_STAMP}")
         set(IMAGES_TARGET_DEPENDENCY images_repo)
     endif()
 
     # For all platforms: copy assets to the sideloaded assets directory
-    set(IMAGES_ASSETS_STAMP "${IMAGES_DOWNLOAD_DIR}/CMakeLists.txt.assets_stamp")
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/${ASSETS_NAME}")
     add_custom_command(
         OUTPUT "${IMAGES_ASSETS_STAMP}"

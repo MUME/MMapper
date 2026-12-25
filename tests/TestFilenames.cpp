@@ -213,7 +213,7 @@ void TestFilenames::sideloadedSeasonalAssetsValid()
         QSKIP("MMAPPER_TEST_ASSETS_DIR not set (path to the images repo / assets directory)");
     }
     int count = 0;
-    for (const QString &season : {"spring", "summer", "autumn", "winter"}) {
+    for (const char *const season : {"spring", "summer", "autumn", "winter"}) {
         QDirIterator it(QStringLiteral("%1/pixmaps/%2").arg(dir, season), QDir::Files);
         while (it.hasNext()) {
             const QString path = it.next();
@@ -270,5 +270,3 @@ void TestFilenames::seasonalConfigRoundTripAndSanitization()
 }
 
 QTEST_MAIN(TestFilenames)
-
-#include "TestFilenames.moc"

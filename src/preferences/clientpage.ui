@@ -59,10 +59,13 @@
         </property>
        </widget>
       </item>
-      <item row="3" column="1" colspan="2">
+      <item row="3" column="1" colspan="2" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="bgColorPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Background color</string>
         </property>
        </widget>
       </item>
@@ -79,10 +82,13 @@
         </property>
        </widget>
       </item>
-      <item row="2" column="1" colspan="2">
+      <item row="2" column="1" colspan="2" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="fgColorPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Text color</string>
         </property>
        </widget>
       </item>
@@ -96,10 +102,13 @@
         </property>
        </widget>
       </item>
-      <item row="4" column="1" colspan="2">
+      <item row="4" column="1" colspan="2" alignment="Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter">
        <widget class="QPushButton" name="commandEchoColorPushButton">
-        <property name="text">
-         <string>Select</string>
+        <property name="toolTip">
+         <string>Change color</string>
+        </property>
+        <property name="accessibleName">
+         <string>Command echo color</string>
         </property>
        </widget>
       </item>

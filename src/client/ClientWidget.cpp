@@ -66,7 +66,7 @@ void ClientWidget::initWelcomePage()
 {
     auto &ui = getUi();
     const auto &audio = getConfig().audio;
-    const QString port = QString::number(getConfig().connection.localPort);
+    const QString port = QString::number(static_cast<uint>(getConfig().connection.localPort));
     ui.portLabel->setText(tr("Point it at localhost, port %1").arg(port));
     ui.waitingLabel->setText(tr("Waiting for your MUD client on localhost, port %1").arg(port));
     ui.soundCheckBox->setChecked(audio.getMusicVolume() > 0 || audio.getSoundVolume() > 0);

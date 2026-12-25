@@ -52,6 +52,7 @@ private:
     void scrollToWidget(QWidget *target, bool focus = false);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
 

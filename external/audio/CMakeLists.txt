@@ -4,6 +4,7 @@ if(WITH_AUDIO_UPPER STREQUAL "OFF" OR WITH_AUDIO_UPPER STREQUAL "FALSE")
     message(STATUS "Audio resources disabled.")
 else()
     set(AUDIO_DOWNLOAD_DIR "${CMAKE_BINARY_DIR}/audio")
+    set(AUDIO_ASSETS_STAMP "${AUDIO_DOWNLOAD_DIR}/CMakeLists.txt.assets_stamp")
     set(AUDIO_TARGET_DEPENDENCY "")
 
     file(MAKE_DIRECTORY "${AUDIO_DOWNLOAD_DIR}")
@@ -42,12 +43,15 @@ else()
             BUILD_COMMAND ""
             INSTALL_COMMAND ""
             UPDATE_COMMAND ""
+            LOG_DOWNLOAD ON
+            LOG_OUTPUT_ON_FAILURE ON
         )
+        include(${CMAKE_SOURCE_DIR}/cmake/ExpireStaleDownload.cmake)
+        expire_stale_download(audio_repo "${AUDIO_TAG}" "${AUDIO_ASSETS_STAMP}")
         set(AUDIO_TARGET_DEPENDENCY audio_repo)
     endif()
 
     # For all platforms: copy assets to the sideloaded assets directory
-    set(AUDIO_ASSETS_STAMP "${AUDIO_DOWNLOAD_DIR}/CMakeLists.txt.assets_stamp")
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/${ASSETS_NAME}")
     add_custom_command(
         OUTPUT "${AUDIO_ASSETS_STAMP}"

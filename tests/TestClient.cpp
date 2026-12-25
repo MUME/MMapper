@@ -728,5 +728,3 @@ void TestClient::incompleteAnsiSuffix()
 }
 
 QTEST_MAIN(TestClient)
-
-#include "TestClient.moc"

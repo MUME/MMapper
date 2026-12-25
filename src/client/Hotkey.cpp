@@ -104,8 +104,10 @@ Hotkey::Hotkey(Qt::Key key, Qt::KeyboardModifiers modifiers)
 {
     bool isNumpad = (modifiers & Qt::KeypadModifier);
 
+#ifdef __clang__
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wswitch-enum"
+#endif
     if (isNumpad) {
         // Map keypad navigation keys to their numeric counterparts when isNumpad is true,
         // except on Mac where num lock does not exist.
@@ -124,7 +126,9 @@ Hotkey::Hotkey(Qt::Key key, Qt::KeyboardModifiers modifiers)
             break;
         }
     }
+#ifdef __clang__
 #pragma clang diagnostic pop
+#endif
 
     assert(m_base == HotkeyEnum::INVALID);
 #define X_BASE(id, name, qk, pol) \

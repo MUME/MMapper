@@ -6,6 +6,7 @@
 #include "../src/configuration/configuration.h"
 #include "../src/display/MapCanvasConfig.h"
 #include "../src/display/MapScroller.h"
+#include "../src/global/Version.h"
 #include "../src/mainwindow/AudioVolumeSlider.h"
 #include "../src/mainwindow/CompactLayout.h"
 #include "../src/mainwindow/FindRoomTreeWidgetItem.h"

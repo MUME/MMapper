@@ -80,5 +80,3 @@ void TestMedia::stackBlurHandlesTinyImage()
 }
 
 QTEST_MAIN(TestMedia)
-
-#include "TestMedia.moc"
