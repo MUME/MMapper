@@ -229,7 +229,7 @@ public:
                 for (size_t i = 1; i < key.size(); ++i) {
                     assert(is_valid_prefix(key.substr(0, i)));
                 }
-                const auto actual = lookup_replacement(key);
+                MAYBE_UNUSED const auto actual = lookup_replacement(key);
                 assert(actual != nullptr); /* note: ours might be longer */
                 assert(deref(actual).size() <= replacement.size());
             }
@@ -246,7 +246,7 @@ public:
             void operator()(const std::u32string_view sv) const
             {
                 if constexpr (IS_DEBUG_BUILD) {
-                    for (const char32_t c : sv) {
+                    for (MAYBE_UNUSED const char32_t c : sv) {
                         assert(c != INVALID_CODEPOINT);
                     }
                 }

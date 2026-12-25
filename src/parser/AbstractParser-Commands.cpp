@@ -1055,7 +1055,7 @@ void AbstractParser::doMapCommand(StringView input)
         const auto v = getAnyVectorReversed(args);
 
         if constexpr (IS_DEBUG_BUILD) {
-            const auto &gotoString = v[0].getString();
+            MAYBE_UNUSED const auto &gotoString = v[0].getString();
             assert(gotoString == "goto");
         }
 
@@ -1082,7 +1082,7 @@ void AbstractParser::doMapCommand(StringView input)
         const auto v = getAnyVectorReversed(args);
 
         if constexpr (IS_DEBUG_BUILD) {
-            const auto &gotoString = v[0].getString();
+            MAYBE_UNUSED const auto &gotoString = v[0].getString();
             assert(gotoString == "undelete");
         }
 

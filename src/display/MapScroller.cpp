@@ -29,7 +29,7 @@ void MapScroller::slot_setScrollBars(const Coordinate min, const Coordinate max)
 // REVISIT: This looks more like "delayed jump" than "continuous scroll."
 void MapScroller::slot_continuousScroll(const int hStep, const int input_vStep)
 {
-    const auto fitsInInt8 = [](int n) -> bool {
+    MAYBE_UNUSED const auto fitsInInt8 = [](int n) -> bool {
         // alternate: test against std::numeric_limits<int8_t>::min and max.
         return static_cast<int>(static_cast<int8_t>(n)) == n;
     };

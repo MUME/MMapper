@@ -557,7 +557,7 @@ private:
         return mwa_detail::wait_for(m_future, ms);
     }
 
-    void virt_finish(const std::shared_ptr<ProgressCounter> &sharedPc) final
+    void virt_finish(MAYBE_UNUSED const std::shared_ptr<ProgressCounter> &sharedPc) final
     {
         assert(deref(sharedPc).allowCancel() == AllowCancelEnum::Forbid);
         assert(deref(sharedPc).hasRequestedCancel() == false);

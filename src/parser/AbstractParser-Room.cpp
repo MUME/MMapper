@@ -636,7 +636,7 @@ private:
         auto &os = user.getOstream();
 
         if constexpr ((IS_DEBUG_BUILD)) {
-            const auto &append = v[1].getString();
+            MAYBE_UNUSED const auto &append = v[1].getString();
             assert(append == "append");
         }
 
@@ -679,7 +679,7 @@ private:
         auto &os = user.getOstream();
 
         if constexpr (IS_DEBUG_BUILD) {
-            const auto &set = v[1].getString();
+            MAYBE_UNUSED const auto &set = v[1].getString();
             assert(set == "set");
         }
 
@@ -714,7 +714,7 @@ private:
         auto &os = user.getOstream();
 
         if constexpr (IS_DEBUG_BUILD) {
-            const auto &name = v[1].getString();
+            MAYBE_UNUSED const auto &name = v[1].getString();
             assert(name == "name");
         }
 
@@ -759,7 +759,7 @@ private:
         auto &os = user.getOstream();
 
         if constexpr (IS_DEBUG_BUILD) {
-            const auto &name = v[1].getString();
+            MAYBE_UNUSED const auto &name = v[1].getString();
             assert(name == "server_id");
         }
 
@@ -892,7 +892,7 @@ private:
         auto &os = user.getOstream();
 
         if constexpr (IS_DEBUG_BUILD) {
-            const auto &stat = v[0].getString();
+            MAYBE_UNUSED const auto &stat = v[0].getString();
             assert(stat == "stat");
         }
 
@@ -905,7 +905,7 @@ private:
         auto &os = user.getOstream();
 
         if constexpr (IS_DEBUG_BUILD) {
-            const auto &diff = v[0].getString();
+            MAYBE_UNUSED const auto &diff = v[0].getString();
             assert(diff == "diff");
         }
 
@@ -945,7 +945,7 @@ private:
         }
     }
 
-    void onRevertFn(User &user, const Vector &v) const
+    void onRevertFn(User &user, MAYBE_UNUSED const Vector &v) const
     {
         const auto roomId = getRoomId();
         auto &os = user.getOstream();
@@ -1158,7 +1158,7 @@ private:
         auto revertSyntax = buildSyntax(stringToken("revert"), revertFn);
 
         auto selectRoom = processHiddenParam(
-            [this](User &user, const Vector &argv) {
+            [this](User &user, MAYBE_UNUSED const Vector &argv) {
                 auto &os = user.getOstream();
                 assert(argv[0].getString() == "select");
                 const auto room = getRoom();

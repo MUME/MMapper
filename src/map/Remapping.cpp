@@ -218,7 +218,7 @@ Remapping Remapping::computeFrom(const std::vector<ExternalRawRoom> &input)
         assert(next.asUint32() == remapping.m_intToExt.size());
         assert(next.asUint32() == remapping.m_extToInt.size());
 
-        remapping.m_extToInt.for_each([&remapping](const auto &kv) {
+        remapping.m_extToInt.for_each([&](MAYBE_UNUSED const auto &kv) {
             assert(remapping.m_intToExt.at(kv.second) == kv.first);
         });
     }
@@ -275,7 +275,7 @@ void Remapping::addNew(const RoomId id)
     assert(id != INVALID_ROOMID);
     assert(!contains(id));
     const auto nextExternal = getNextExternal();
-    const auto pos = id.asUint32();
+    MAYBE_UNUSED const auto pos = id.asUint32();
     assert(pos >= m_intToExt.size() || m_intToExt.at(id) == INVALID_EXTERNAL_ROOMID);
     assert(m_extToInt.find(nextExternal) == nullptr);
     grow_to_include(id);
@@ -289,7 +289,7 @@ void Remapping::undelete(const RoomId id, const ExternalRoomId extid)
     assert(id != INVALID_ROOMID);
     assert(!contains(id));
     assert(m_extToInt.find(extid) == nullptr);
-    const auto pos = id.asUint32();
+    MAYBE_UNUSED const auto pos = id.asUint32();
     assert(pos >= m_intToExt.size() || m_intToExt.at(id) == INVALID_EXTERNAL_ROOMID);
     assert(m_extToInt.find(extid) == nullptr);
     grow_to_include(id);

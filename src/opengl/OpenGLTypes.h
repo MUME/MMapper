@@ -72,8 +72,8 @@ struct NODISCARD RoomQuadTexVert final
         : vertTexCol{vert, (static_cast<uint8_t>(color) << 8) | tex_z}
     {
         if (IS_DEBUG_BUILD) {
-            constexpr auto max_texture_layers = 256;
-            const auto c = static_cast<uint8_t>(color);
+            MAYBE_UNUSED constexpr auto max_texture_layers = 256;
+            MAYBE_UNUSED const auto c = static_cast<uint8_t>(color);
             assert(c == std::clamp<uint8_t>(c, 0, NUM_NAMED_COLORS - 1));
             assert(tex_z == std::clamp(tex_z, 0, max_texture_layers - 1));
         }

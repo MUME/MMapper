@@ -195,7 +195,7 @@ void AbstractParser::parseMark(StringView input)
             const auto v = getAnyVectorReversed(args);
 
             if constexpr (IS_DEBUG_BUILD) {
-                const auto &set = v[0].getString();
+                MAYBE_UNUSED const auto &set = v[0].getString();
                 assert(set == "remove");
             }
 
@@ -221,7 +221,7 @@ void AbstractParser::parseMark(StringView input)
             const auto v = getAnyVectorReversed(args);
 
             if constexpr (IS_DEBUG_BUILD) {
-                const auto &set = v[0].getString();
+                MAYBE_UNUSED const auto &set = v[0].getString();
                 assert(set == "add");
             }
 
@@ -271,9 +271,9 @@ void AbstractParser::parseMark(StringView input)
             const auto v = getAnyVectorReversed(args);
 
             if constexpr (IS_DEBUG_BUILD) {
-                const auto &set = v[0].getString();
+                MAYBE_UNUSED const auto &set = v[0].getString();
                 assert(set == "set");
-                const auto &text = v[2].getString();
+                MAYBE_UNUSED const auto &text = v[2].getString();
                 assert(text == "text");
             }
 
@@ -312,9 +312,9 @@ void AbstractParser::parseMark(StringView input)
             const auto v = getAnyVectorReversed(args);
 
             if constexpr (IS_DEBUG_BUILD) {
-                const auto &set = v[0].getString();
+                MAYBE_UNUSED const auto &set = v[0].getString();
                 assert(set == "set");
-                const auto &clazz = v[2].getString();
+                MAYBE_UNUSED const auto &clazz = v[2].getString();
                 assert(clazz == "class");
             }
 
@@ -337,9 +337,9 @@ void AbstractParser::parseMark(StringView input)
             const auto v = getAnyVectorReversed(args);
 
             if constexpr (IS_DEBUG_BUILD) {
-                const auto &set = v[0].getString();
+                MAYBE_UNUSED const auto &set = v[0].getString();
                 assert(set == "set");
-                const auto &angle = v[2].getString();
+                MAYBE_UNUSED const auto &angle = v[2].getString();
                 assert(angle == "angle");
             }
 

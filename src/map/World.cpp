@@ -408,7 +408,7 @@ void World::setRoom(const RoomId id, const RawRoom &room)
     }
 
     if constexpr (IS_DEBUG_BUILD) {
-        const auto &here = deref(getRoom(id));
+        MAYBE_UNUSED const auto &here = deref(getRoom(id));
         assert(satisfiesInvariants(here));
 
         auto copy = room;
@@ -1152,7 +1152,7 @@ void World::initRoom(const RawRoom &input)
     }
 
     if constexpr (IS_DEBUG_BUILD) {
-        const auto &here = deref(getRoom(id));
+        MAYBE_UNUSED const auto &here = deref(getRoom(id));
         assert(satisfiesInvariants(here));
 
         auto copy = input;

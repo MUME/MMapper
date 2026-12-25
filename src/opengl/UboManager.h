@@ -90,7 +90,7 @@ public:
      */
     void registerRebuildFunction(const SharedVboEnum block,
                                  RebuildFunction func,
-                                 bool allowOverwrite = false)
+                                 MAYBE_UNUSED const bool allowOverwrite = false)
     {
         if (m_rebuildFunctions[block]) {
             assert(allowOverwrite

@@ -81,8 +81,8 @@ public:
             throw std::invalid_argument("end");
         }
 
-        const auto b = reinterpret_cast<uintptr_t>(begin);
-        const auto e = reinterpret_cast<uintptr_t>(end);
+        MAYBE_UNUSED const auto b = reinterpret_cast<uintptr_t>(begin);
+        MAYBE_UNUSED const auto e = reinterpret_cast<uintptr_t>(end);
         assert(b <= e);
     }
 
@@ -493,18 +493,16 @@ private:
             deferredCommon.emplace(aidx, bidx);
         };
 
-        auto report_next_common =
-            [&deferredCommon, &defer_common, &flush_deferred, &showAB, &ra, &rb](const size_t aidx,
-                                                                                 const size_t bidx) {
-                assert(ra[aidx] == rb[bidx]);
+        auto report_next_common = [&](const size_t aidx, const size_t bidx) {
+            assert(ra[aidx] == rb[bidx]);
 
-                if (deferredCommon && !deferredCommon->canExtend(aidx, bidx)) {
-                    flush_deferred();
-                }
+            if (deferredCommon && !deferredCommon->canExtend(aidx, bidx)) {
+                flush_deferred();
+            }
 
-                showAB(aidx, bidx);
-                defer_common(aidx, bidx);
-            };
+            showAB(aidx, bidx);
+            defer_common(aidx, bidx);
+        };
 
         // Reporting begins here
         {

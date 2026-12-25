@@ -16,7 +16,7 @@
 #include <QByteArray>
 
 namespace { // anonymous
-NODISCARD bool isBackspace(const RawBytes &bytes)
+MAYBE_UNUSED NODISCARD bool isBackspace(const RawBytes &bytes)
 {
     return !bytes.isEmpty() && bytes.back() == char_consts::C_BACKSPACE;
 }
@@ -26,7 +26,7 @@ NODISCARD bool isNewline(const RawBytes &bytes)
     return !bytes.isEmpty() && bytes.back() == char_consts::C_NEWLINE;
 }
 
-NODISCARD bool isCrlf(const RawBytes &bytes)
+MAYBE_UNUSED NODISCARD bool isCrlf(const RawBytes &bytes)
 {
     return isNewline(bytes) && bytes.size() >= 2
            && bytes.at(bytes.size() - 2) == char_consts::C_CARRIAGE_RETURN;

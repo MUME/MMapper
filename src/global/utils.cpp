@@ -91,7 +91,7 @@ static_assert(isPowerOfTwo(topbit) && !isAtLeastTwoBits(topbit));
 
 int utils::round_ftoi(const float f)
 {
-    using lim = std::numeric_limits<int>;
+    using lim MAYBE_UNUSED = std::numeric_limits<int>;
     assert(std::isfinite(f));
     const long l = std::lround(f);
     assert(isClamped<long>(l, lim::min(), lim::max()));

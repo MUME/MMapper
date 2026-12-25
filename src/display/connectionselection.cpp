@@ -17,7 +17,7 @@
 ConnectionSelection::ConnectionSelection(Badge<ConnectionSelection>, MapFrontend &map)
     : m_map{map}
 {
-    for (const auto &x : m_connectionDescriptor) {
+    for (MAYBE_UNUSED const auto &x : m_connectionDescriptor) {
         assert(!x.room.exists());
     }
 }
@@ -27,7 +27,7 @@ ConnectionSelection::ConnectionSelection(Badge<ConnectionSelection>,
                                          const MouseSel &sel)
     : m_map{map}
 {
-    for (const auto &x : m_connectionDescriptor) {
+    for (MAYBE_UNUSED const auto &x : m_connectionDescriptor) {
         assert(!x.room.exists());
     }
 

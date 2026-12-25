@@ -234,8 +234,8 @@ static void renderImmediate(const SharedFunctions &sharedFunctions,
     using Mesh = Mesh_<VertexType_>;
     static_assert(std::is_same_v<typename Mesh::ProgramType, ShaderType_>);
 
-    const auto vaoBefore = vao.get();
-    const auto vboBefore = vbo.get();
+    MAYBE_UNUSED const auto vaoBefore = vao.get();
+    MAYBE_UNUSED const auto vboBefore = vbo.get();
     {
         Mesh mesh{sharedFunctions, sharedShader, DoNotAllocateVao{}};
         {
@@ -254,8 +254,8 @@ static void renderImmediate(const SharedFunctions &sharedFunctions,
             assert(vbo.isValid());
         }
     }
-    const auto vaoAfter = vao.get();
-    const auto vboAfter = vbo.get();
+    MAYBE_UNUSED const auto vaoAfter = vao.get();
+    MAYBE_UNUSED const auto vboAfter = vbo.get();
     assert(vaoBefore == vaoAfter);
     assert(vboBefore == vboAfter);
 
