@@ -47,8 +47,8 @@ extern QFontDialog &showFontDialog(QWidget *parent,
                                    QFontDialog::FontDialogOptions options,
                                    std::function<void(const QFont &)> onAccepted);
 // Non-blocking replacement for QColorDialog::getColor(): onAccepted is only
-// called if the user picks a color. Always uses Qt's own dialog, because the
-// native mac color panel ignores its parent, so closing it can raise the wrong
+// called if the user picks a color. Uses Qt's own dialog on macOS, because the
+// native color panel there ignores its parent, so closing it can raise the wrong
 // window; Qt's is attached to the parent's window.
 extern QColorDialog &showColorDialog(QWidget *parent,
                                      const QColor &initial,

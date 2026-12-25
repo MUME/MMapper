@@ -3,6 +3,7 @@
 
 #include "window_utils.h"
 
+#include "ConfigConsts-Computed.h"
 #include "utils.h"
 
 #include <QApplication>
@@ -124,7 +125,9 @@ QColorDialog &mmqt::showColorDialog(QWidget *const parent,
 {
     auto *const dialog = new QColorDialog(initial, parent);
     dialog->setWindowTitle(title);
-    dialog->setOption(QColorDialog::DontUseNativeDialog);
+    if constexpr (CURRENT_PLATFORM == PlatformEnum::Mac) {
+        dialog->setOption(QColorDialog::DontUseNativeDialog);
+    }
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     QObject::connect(dialog, &QColorDialog::colorSelected, dialog, std::move(onAccepted));
     dialog->open();
