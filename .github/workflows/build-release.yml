@@ -226,7 +226,8 @@ jobs:
         while IFS= read -r -d '' f; do
           if file -b "$f" | grep -q 'Mach-O'; then
             COUNT=$((COUNT + 1))
-            lipo "$f" -verify_arch x86_64 arm64 || { echo "::error::Not universal: $f"; STATUS=1; }
+            # Newer versions of lipo only accept one architecture at a time
+            { lipo "$f" -verify_arch x86_64 && lipo "$f" -verify_arch arm64; } || { echo "::error::Not universal: $f"; STATUS=1; }
           fi
         done < <(find "$MOUNT_DIR/mmapper.app" -type f -print0)
         codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/mmapper.app" || { echo "::error::Invalid code signature: mmapper.app"; STATUS=1; }
