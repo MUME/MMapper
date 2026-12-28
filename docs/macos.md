@@ -25,6 +25,9 @@ To install MMapper on macOS, download the Disk Image (DMG) file provided below. 
     <li>Look for the message "MMapper was blocked..." and click the <strong>Open Anyway</strong> button.</li>
     <li>Enter your password if prompted, then click <strong>Open</strong> on the final dialog box.</li>
   </ol>
+  <strong>If you are comfortable with Terminal</strong>, you can run this command instead of steps 2 to 5:
+  <pre><code>xattr -d com.apple.quarantine /Applications/mmapper.app</code></pre>
+  This skips the macOS safety check for this copy of MMapper, so only use it if you downloaded MMapper from this page.<br>
   <small>You only need to do this the first time you run a new version of MMapper.</small>
 </div>
 
