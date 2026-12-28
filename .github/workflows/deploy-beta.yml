@@ -107,6 +107,10 @@ jobs:
                 }
 
                 for (const artifact of artifactsList.artifacts) {
+                  if (artifact.name.startsWith('unsigned-')) {
+                    console.log(`  Skipping unsigned intermediate artifact: ${artifact.name}`);
+                    continue;
+                  }
                   console.log(`  Downloading artifact: ${artifact.name} (id: ${artifact.id})`);
                   const download = await github.rest.actions.downloadArtifact({
                     owner: context.repo.owner,
