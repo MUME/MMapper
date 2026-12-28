@@ -39,3 +39,5 @@ Choose your preferred platform to start using MMapper {{ site.github.latest_rele
 -  <span class="feature-box">Group Map Sharing</span> See other players on your map in real-time for easy team collaboration.
 -  <span class="feature-box">Built-In MUD Client</span> Interact with the game world directly within MMapper.
 -  <span class="feature-box">Remote Editing</span> Edit your map's text file with your favorite editor or MMapper's built-in editor.
+
+{% include code-signing.md %}
