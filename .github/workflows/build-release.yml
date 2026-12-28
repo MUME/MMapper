@@ -217,7 +217,7 @@ jobs:
         $hash = (Get-FileHash "artifact/$($signed.Name)" -Algorithm SHA256).Hash.ToLower()
         [IO.File]::WriteAllText("$PWD/artifact/$($signed.Name).sha256", "$hash  $($signed.Name)`n")
     - if: runner.os == 'macOS'
-      name: Verify Mac package is universal
+      name: Verify Mac package is universal and signed
       run: |
         MOUNT_DIR="$RUNNER_TEMP/dmg"
         hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT_DIR" artifact/*.dmg
@@ -229,6 +229,7 @@ jobs:
             lipo "$f" -verify_arch x86_64 arm64 || { echo "::error::Not universal: $f"; STATUS=1; }
           fi
         done < <(find "$MOUNT_DIR/mmapper.app" -type f -print0)
+        codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/mmapper.app" || { echo "::error::Invalid code signature: mmapper.app"; STATUS=1; }
         hdiutil detach "$MOUNT_DIR"
         echo "Checked $COUNT Mach-O files"
         if [ "$COUNT" -eq 0 ]; then

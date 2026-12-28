@@ -1621,6 +1621,22 @@ if(APPLE)
         COMPONENT applications
     )
 
+    # Installing the assets invalidates the signature made at build time, so sign the staged bundle again.
+    # This must stay after every other install rule that touches mmapper.app.
+    install(CODE "
+        execute_process(
+            COMMAND \"${CODESIGN_APP}\" --deep -f -s - -o runtime
+                    --entitlements \"${ENTITLEMENTS_FILE}\"
+                    \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/mmapper.app\"
+            RESULT_VARIABLE codesign_result
+        )
+        if(NOT codesign_result EQUAL 0)
+            message(FATAL_ERROR \"Code signing the installed bundle failed: \${codesign_result}\")
+        endif()
+        "
+        COMPONENT applications
+    )
+
     # Package Settings
     set(CPACK_GENERATOR "DragNDrop")
     set(CPACK_SOURCE_GENERATOR "TGZ")
