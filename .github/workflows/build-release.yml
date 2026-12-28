@@ -4,18 +4,28 @@ on:
   push:
     tags:
     - 'v*'
+    - 'signtest-*'
     branches:
     - master
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: true
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    # Only the Windows job of a tag that gets signed can read the SignPath token
+    environment: ${{ github.repository == 'MUME/MMapper' && github.event_name == 'push' && matrix.os == 'windows-2022' && (startsWith(github.ref, 'refs/tags/signtest-') || (startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_RELEASE_SIGNING == 'true')) && 'release-signing' || '' }}
+    env:
+      SIGN: ${{ github.repository == 'MUME/MMapper' && github.event_name == 'push' && matrix.os == 'windows-2022' && (startsWith(github.ref, 'refs/tags/signtest-') || (startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_RELEASE_SIGNING == 'true')) }}
+      SIGNPATH_POLICY: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-signing' || 'test-signing' }}
     continue-on-error: false
     strategy:
       fail-fast: false
@@ -26,6 +36,10 @@ jobs:
       with:
         fetch-depth: 0
         submodules: true
+    - if: env.SIGN == 'true'
+      name: Build without earlier cached results
+      shell: pwsh
+      run: '"CCACHE_DISABLE=1" >> $env:GITHUB_ENV'
     - name: ccache
       uses: hendrikmuhs/ccache-action@v1.2
       with:
@@ -74,7 +88,7 @@ jobs:
         version: 6.8.3
         dir: 'C:\'
         arch: win64_msvc2022_64
-        cache: true
+        cache: ${{ env.SIGN != 'true' }}
         modules: 'qtwebsockets qtmultimedia'
 
     # Build
@@ -99,9 +113,109 @@ jobs:
         cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -G 'Ninja' -DCPACK_PACKAGE_DIRECTORY=${{ github.workspace }}/artifact $MMAPPER_CMAKE_EXTRA -DWITH_WEBSOCKET=ON -DWITH_QTKEYCHAIN=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -S .. || exit -1
         cmake --build . --parallel
 
+    # Sign the Windows executable before it is packaged
+    - if: runner.os == 'Windows'
+      name: Check version information of mmapper.exe
+      id: windows_version
+      shell: pwsh
+      run: |
+        $version = (Select-String -Path build/CPackConfig.cmake -Pattern '^set\(CPACK_PACKAGE_VERSION "(.+)"\)').Matches[0].Groups[1].Value
+        $info = (Get-Item build/src/mmapper.exe).VersionInfo
+        if ($info.ProductName -ne 'MMapper' -or $info.ProductVersion -ne $version) { throw "Expected MMapper $version but found $($info.ProductName) $($info.ProductVersion)" }
+        "version=$version" >> $env:GITHUB_OUTPUT
+    - if: env.SIGN == 'true'
+      name: Upload unsigned mmapper.exe
+      id: unsigned_app
+      uses: actions/upload-artifact@v7
+      with:
+        name: unsigned-app
+        path: build/src/mmapper.exe
+        if-no-files-found: error
+        retention-days: 5
+    - if: env.SIGN == 'true'
+      name: Sign mmapper.exe
+      uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+      with:
+        api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+        organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        project-slug: MMapper
+        signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+        artifact-configuration-slug: app
+        github-artifact-id: ${{ steps.unsigned_app.outputs.artifact-id }}
+        output-artifact-directory: signed/app
+        # Every request waits for a manual approval
+        wait-for-completion-timeout-in-seconds: 7200
+        parameters: |
+          version: ${{ toJSON(steps.windows_version.outputs.version) }}
+    - if: env.SIGN == 'true'
+      name: Use signed mmapper.exe
+      shell: pwsh
+      run: |
+        $signed = Get-Item signed/app/mmapper.exe
+        $signature = Get-AuthenticodeSignature $signed.FullName
+        "$($signed.Name): $($signature.Status), signed by $($signature.SignerCertificate.Subject)"
+        if (-not $signature.SignerCertificate -or $signature.Status -in 'NotSigned', 'HashMismatch') { throw 'Not signed' }
+        # The test certificate is self-signed, so only release signatures can be trusted by Windows
+        if ($env:SIGNPATH_POLICY -eq 'release-signing' -and $signature.Status -ne 'Valid') { throw 'Signature is not valid' }
+        Copy-Item $signed.FullName build/src/mmapper.exe -Force
+
     # Package
     - name: Package MMapper
       run: cd build && cpack
+    - if: runner.os == 'Windows'
+      name: Check version information of the installer
+      shell: pwsh
+      env:
+        VERSION: ${{ steps.windows_version.outputs.version }}
+      run: |
+        $info = (Get-Item artifact/*.exe).VersionInfo
+        if ($info.ProductName.Trim() -ne 'MMapper' -or $info.ProductVersion.Trim() -ne $env:VERSION) { throw "Expected MMapper $env:VERSION but found $($info.ProductName) $($info.ProductVersion)" }
+    - if: env.SIGN == 'true'
+      name: Check that the installer contains the signed mmapper.exe
+      shell: pwsh
+      run: |
+        7z x (Get-Item artifact/*.exe).FullName -ounpacked -y | Out-Null
+        $packaged = @(Get-ChildItem unpacked -Recurse -Filter mmapper.exe)
+        if ($packaged.Count -ne 1) { throw "Found $($packaged.Count) copies of mmapper.exe" }
+        if ((Get-FileHash $packaged[0].FullName).Hash -ne (Get-FileHash signed/app/mmapper.exe).Hash) { throw 'The packaged mmapper.exe is not the signed one' }
+    - if: env.SIGN == 'true'
+      name: Upload unsigned installer
+      id: unsigned_installer
+      uses: actions/upload-artifact@v7
+      with:
+        name: unsigned-installer
+        path: artifact/*.exe
+        if-no-files-found: error
+        retention-days: 5
+    - if: env.SIGN == 'true'
+      name: Sign installer
+      uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+      with:
+        api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+        organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        project-slug: MMapper
+        signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
+        artifact-configuration-slug: installer
+        github-artifact-id: ${{ steps.unsigned_installer.outputs.artifact-id }}
+        output-artifact-directory: signed/installer
+        # Every request waits for a manual approval
+        wait-for-completion-timeout-in-seconds: 7200
+        parameters: |
+          version: ${{ toJSON(steps.windows_version.outputs.version) }}
+    - if: env.SIGN == 'true'
+      name: Use signed installer
+      shell: pwsh
+      run: |
+        $signed = Get-Item signed/installer/*.exe
+        $signature = Get-AuthenticodeSignature $signed.FullName
+        "$($signed.Name): $($signature.Status), signed by $($signature.SignerCertificate.Subject)"
+        if (-not $signature.SignerCertificate -or $signature.Status -in 'NotSigned', 'HashMismatch') { throw 'Not signed' }
+        # The test certificate is self-signed, so only release signatures can be trusted by Windows
+        if ($env:SIGNPATH_POLICY -eq 'release-signing' -and $signature.Status -ne 'Valid') { throw 'Signature is not valid' }
+        Copy-Item $signed.FullName artifact/ -Force
+        # CPack calculated the checksum before the installer was signed
+        $hash = (Get-FileHash "artifact/$($signed.Name)" -Algorithm SHA256).Hash.ToLower()
+        [IO.File]::WriteAllText("$PWD/artifact/$($signed.Name).sha256", "$hash  $($signed.Name)`n")
     - if: runner.os == 'macOS'
       name: Verify Mac package is universal
       run: |

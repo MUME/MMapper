@@ -1350,6 +1350,14 @@ if(WIN32)
     message(STATUS "System runtime libs: ${CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS}")
     set(CMAKE_WIN32_EXECUTABLE ON)
 
+    # Code signing requires matching product metadata in the executable and the installer.
+    # Leading zeros are removed because the resource compiler would read them as octal.
+    foreach(part MAJOR MINOR PATCH TWEAK)
+        string(REGEX REPLACE "^0+([0-9])" "\\1" MMAPPER_WIN32_VERSION_${part} "${CPACK_PACKAGE_VERSION_${part}}")
+    endforeach()
+    configure_file(resources/win32/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/version.rc @ONLY)
+    target_sources(mmapper PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
+
     # Install Executables
     install(
         TARGETS mmapper RUNTIME
@@ -1435,7 +1443,18 @@ if(WIN32)
         set(CPACK_NSIS_MUI_ICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/win32\\\\m-${MMAPPER_BRAND_SUFFIX}.ico")
         set(CPACK_NSIS_MUI_UNIICON "${CMAKE_CURRENT_SOURCE_DIR}/resources/win32\\\\m-${MMAPPER_BRAND_SUFFIX}.ico")
         set(CPACK_NSIS_INSTALLED_ICON_NAME "${CMAKE_CURRENT_SOURCE_DIR}/resources/win32\\\\m-${MMAPPER_BRAND_SUFFIX}.ico")
-        set(CPACK_NSIS_COMPRESSOR "/SOLID lzma")
+        # CPack has no option for the installer's version information and overwrites CPACK_NSIS_DEFINES,
+        # so append the commands to the SetCompressor line, which is copied verbatim into the script.
+        set(MMAPPER_NSIS_VERSION "${MMAPPER_WIN32_VERSION_MAJOR}.${MMAPPER_WIN32_VERSION_MINOR}")
+        string(APPEND MMAPPER_NSIS_VERSION ".${MMAPPER_WIN32_VERSION_PATCH}.${MMAPPER_WIN32_VERSION_TWEAK}")
+        set(CPACK_NSIS_COMPRESSOR "/SOLID lzma
+  VIProductVersion '${MMAPPER_NSIS_VERSION}'
+  VIAddVersionKey /LANG=1033 'ProductName' 'MMapper'
+  VIAddVersionKey /LANG=1033 'ProductVersion' '${CPACK_PACKAGE_VERSION}'
+  VIAddVersionKey /LANG=1033 'FileVersion' '${CPACK_PACKAGE_VERSION}'
+  VIAddVersionKey /LANG=1033 'FileDescription' 'MMapper Installer'
+  VIAddVersionKey /LANG=1033 'CompanyName' 'The MMapper Team'
+  VIAddVersionKey /LANG=1033 'LegalCopyright' 'Copyright (c) The MMapper Team'")
         set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL "ON")
         set(CPACK_NSIS_MUI_FINISHPAGE_RUN "mmapper.exe")
         set(CPACK_NSIS_MANIFEST_DPI_AWARE "ON")

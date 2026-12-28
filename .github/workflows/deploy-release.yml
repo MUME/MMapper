@@ -47,6 +47,7 @@ jobs:
           script: |
             const requiredWorkflows = ['build-release', 'build-appimage', 'build-flatpak', 'build-appx', 'build-snap', 'build-wasm'];
             const commitSha = context.payload.workflow_run.head_sha;
+            const tagName = process.env.MATCHED_TAG.replace('refs/tags/', '');
             console.log(`Checking build status for commit: ${commitSha}`);
 
             let allSuccessful = true;
@@ -60,11 +61,13 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 workflow_id: `${workflowName}.yml`,
+                branch: tagName,
+                event: 'push',
                 status: 'success'
               });
 
-              // Find the run that matches the head_sha of the triggering workflow_run event
-              const matchingRun = workflowRuns.workflow_runs.find(run => run.head_sha === commitSha);
+              // Only accept the tag's own run: master may have built the same commit without signing it
+              const matchingRun = workflowRuns.workflow_runs.find(run => run.head_sha === commitSha && run.head_branch === tagName);
 
               if (!matchingRun) {
                 allSuccessful = false;
@@ -85,6 +88,8 @@ jobs:
               core.setOutput('all_builds_successful', 'false');
             }
           github-token: ${{ secrets.GITHUB_TOKEN }}
+        env:
+          MATCHED_TAG: ${{ needs.check-tag.outputs.matched_tag }}
 
   deploy:
     needs: [check-tag, check-builds]
@@ -135,6 +140,10 @@ jobs:
                 }
 
                 for (const artifact of artifactsList.artifacts) {
+                  if (artifact.name.startsWith('unsigned-')) {
+                    console.log(`  Skipping unsigned intermediate artifact: ${artifact.name}`);
+                    continue;
+                  }
                   console.log(`  Downloading artifact: ${artifact.name} (id: ${artifact.id})`);
                   const download = await github.rest.actions.downloadArtifact({
                     owner: context.repo.owner,
