@@ -32,3 +32,5 @@ MMapper can be installed from the Microsoft Store for a seamless experience, inc
 </div>
 
 {% include download.md %}
+
+{% include code-signing.md %}
